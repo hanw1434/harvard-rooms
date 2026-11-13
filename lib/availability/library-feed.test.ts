@@ -5,11 +5,11 @@ import { feedPlaces, libraryFeedLoader } from "./library-feed";
 import { createAvailabilityService, newYorkNow } from "./service";
 
 // Real responses recorded on Friday 13 November 2026 (the week of Sunday 8 November):
-// - https://library.harvard.edu/api/v1/rooms?_format=json
 // - https://library.harvard.edu/api/v1/library/rooms?_format=json
 // - https://libcal.library.harvard.edu/widget/hours/grid?iid=4167&format=json&weeks=5&systemTime=0
+// library-feed-rooms.json (https://library.harvard.edu/api/v1/rooms?_format=json) isn't read yet: it's for matching
+// the feed's room photos and amenities to LibCal's rooms (#10).
 const recorded = {
-  rooms: fixture("library-feed-rooms.json"),
   libraries: fixture("library-feed-libraries.json"),
   hours: fixture("libcal-hours-grid.json"),
 };
@@ -23,7 +23,6 @@ afterEach(() => {
 });
 
 const PATHS: Record<string, keyof typeof recorded> = {
-  "/api/v1/rooms": "rooms",
   "/api/v1/library/rooms": "libraries",
   "/widget/hours/grid": "hours",
 };
@@ -37,9 +36,15 @@ function feedFetch(answers: Partial<Record<keyof typeof recorded, string | numbe
   };
 }
 
-/** The service on live places from the feed (fetched with the given fetch) and fake rooms. */
+/** A stand-in for LibCal's say on which libraries have rooms (the real one is tested in libcal.test.ts). */
+const onLibCal = async (slug: string) =>
+  ["cabot-science-library", "harvard-yenching-library", "loeb-music-library", "tozzer-library", "widener-library"].includes(
+    slug,
+  );
+
+/** The service on live places from the feed (fetched with the given fetch) for those five, and fake rooms. */
 function serviceWith(fetchFn: typeof fetch) {
-  return createAvailabilityService({ ...feedPlaces(libraryFeedLoader(fetchFn)), ...fakeRooms });
+  return createAvailabilityService({ ...feedPlaces(libraryFeedLoader(fetchFn), onLibCal), ...fakeRooms });
 }
 
 /** Lists libraries as seen at a moment in time (written with its Boston offset). */
@@ -48,10 +53,9 @@ async function listAt(fetchFn: typeof fetch, instant: string) {
 }
 
 describe("library feed: which libraries", () => {
-  it("lists the libraries with a room booked on Harvard Library's LibCal, with their slugs, places and addresses", async () => {
+  it("lists the feed's libraries that LibCal says have rooms, with their slugs, places and addresses", async () => {
     const { libraries } = await listAt(feedFetch(), "2026-11-13T14:37:00-05:00");
 
-    // Lamont (no booking links), Gutman (its own system), HKS (EMS) and the rest book no room on LibCal.
     expect(libraries.map(({ slug, name, lat, lng, address }) => ({ slug, name, lat, lng, address }))).toEqual([
       {
         slug: "cabot-science-library",
@@ -90,35 +94,16 @@ describe("library feed: which libraries", () => {
       },
     ]);
   });
-
-  it("leaves out a library whose rooms are booked on another LibCal site, as Countway's are", async () => {
-    const libraries = JSON.parse(recorded.libraries);
-    const rooms = JSON.parse(recorded.rooms);
-    libraries.push({ ...libraries.find((l: { id: string }) => l.id === "131"), id: "9001", name: "Countway Library" });
-    rooms.results.items.push({
-      ...rooms.results.items[0],
-      library: "9001",
-      booking_link: "https://libcal.countway.harvard.edu/reserve/study-rooms",
-    });
-
-    const list = await listAt(
-      feedFetch({ libraries: JSON.stringify(libraries), rooms: JSON.stringify(rooms) }),
-      "2026-11-13T14:37:00-05:00",
-    );
-
-    expect(list.libraries.map((library) => library.name)).not.toContain("Countway Library");
-    expect(list.libraries).toHaveLength(5);
-  });
 });
 
 describe("library feed: when a fetch fails", () => {
   const failures = {
     "the libraries answer with an error": { libraries: 503 },
     "LibCal's hours answer with an error": { hours: 500 },
-    "the rooms aren't JSON": { rooms: "<!DOCTYPE html><title>Maintenance</title>" },
+    "the libraries aren't JSON": { libraries: "<!DOCTYPE html><title>Maintenance</title>" },
     "the libraries have an unexpected shape": { libraries: '{"message":"Not found"}' },
     "a time can't be read": { libraries: recorded.libraries.replaceAll('"from":"9am"', '"from":"nine"') },
-    "no library books rooms on LibCal": { rooms: '{"results":{"items":[],"totalCount":0}}' },
+    "the feed lists no libraries": { libraries: "[]" },
   };
 
   it.each(Object.entries(failures))("keeps the last good copy when %s", async (_, answers) => {
@@ -146,12 +131,12 @@ describe("library feed: when a fetch fails", () => {
 
   it("fails when no fetch has worked yet, so the page can say so", async () => {
     await expect(listAt(feedFetch({ libraries: 503 }), "2026-11-13T14:37:00-05:00")).rejects.toThrow(/503/);
-    await expect(listAt(feedFetch({ rooms: "<html>" }), "2026-11-13T14:37:00-05:00")).rejects.toThrow();
+    await expect(listAt(feedFetch({ hours: "<html>" }), "2026-11-13T14:37:00-05:00")).rejects.toThrow();
   });
 });
 
 describe("library feed: hours", () => {
-  const hours = (slug: string, date: string) => feedPlaces(libraryFeedLoader(feedFetch())).hours(slug, date);
+  const hours = (slug: string, date: string) => feedPlaces(libraryFeedLoader(feedFetch()), onLibCal).hours(slug, date);
 
   it("takes this week's hours from the feed and later weeks' from LibCal, in 24-hour time", async () => {
     expect(await hours("tozzer-library", "2026-11-13")).toEqual({ open: "09:00", close: "17:00" }); // "9am - 5pm"

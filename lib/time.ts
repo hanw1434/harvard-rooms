@@ -31,6 +31,13 @@ export function slotRuns(slots: { start: string; free: boolean }[]) {
   return runs;
 }
 
+/** "2026-11-30" plus 2 days → "2026-12-02". */
+export function addDays(date: string, days: number): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
 /** "2026-11-17" → "Tuesday" (long) or "Tue" (short). */
 export const weekday = (date: string, style: "long" | "short") =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });

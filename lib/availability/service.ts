@@ -3,10 +3,10 @@
 // computed here.
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
-import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
+import { addDays, formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
 
 /** Opening hours on one date. A close at midnight is "24:00". */
-// shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
+// shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if a library opens past midnight.
 export type Hours = { open: string; close: string };
 
 export type SourceLibrary = {
@@ -49,7 +49,7 @@ export interface Source {
 
 /** The part of a Source that says where libraries are and when they're open (fake, or the library feed). */
 export type Places = Pick<Source, "libraries" | "hours">;
-/** The part of a Source about rooms and their availability (fake until LibCal, #9). */
+/** The part of a Source about rooms and their availability (fake, or LibCal). */
 export type Rooms = Omit<Source, keyof Places>;
 
 export type LibraryQuery = { date: string; from: string; size: number };
@@ -107,12 +107,6 @@ export function newYorkNow(now: Date): { date: string; from: string } {
       .map((part) => [part.type, part.value]),
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, from: `${parts.hour}:${parts.minute}` };
-}
-
-function addDays(date: string, days: number): string {
-  const day = new Date(`${date}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
 }
 
 /** Minutes in the longest run of back-to-back free slots, counting a run that has already begun from the from-time. */
