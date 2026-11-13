@@ -7,6 +7,21 @@ const libraryList = (page: Page) => page.getByRole("list", { name: "Libraries" }
 const map = (page: Page) => page.getByRole("region", { name: "Map of libraries" });
 /** A pin's drawn width, which grows when it is highlighted. */
 const pinWidth = async (pin: Locator) => (await pin.locator("span").boundingBox())!.width;
+/** How many pins lie wholly inside the map's box. */
+const pinsInsideMap = (page: Page) =>
+  page.locator(".map-pin").evaluateAll((pins) => {
+    const box = document.querySelector(".leaflet-container")!.getBoundingClientRect();
+    return pins.filter((pin) => {
+      const r = pin.getBoundingClientRect();
+      return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom;
+    }).length;
+  });
+/** The horizontal distance between the outermost pins, which doubles with each zoom level. */
+const pinSpread = (page: Page) =>
+  page.locator(".map-pin").evaluateAll((pins) => {
+    const xs = pins.map((pin) => pin.getBoundingClientRect().left);
+    return Math.max(...xs) - Math.min(...xs);
+  });
 
 test("home lists the libraries next to a map of them", async ({ page }) => {
   await page.goto("/");
@@ -67,4 +82,33 @@ test("on a phone the map takes the top of the screen and the list follows", asyn
   const listBox = (await libraryList(page).boundingBox())!;
   expect(mapBox.height).toBeCloseTo(812 * 0.4, -1);
   expect(listBox.y).toBeGreaterThan(mapBox.y + mapBox.height);
+});
+
+test("a map that loads with no size (a background tab) fits every pin once it gets one", async ({ page }) => {
+  await page.addInitScript(() => {
+    const hideMap = new CSSStyleSheet();
+    hideMap.replaceSync('section[aria-label="Map of libraries"] { display: none }');
+    document.adoptedStyleSheets = [hideMap];
+  });
+  await page.goto("/");
+  await expect(page.locator(".map-pin")).toHaveCount(8); // the map is built while hidden
+
+  await page.evaluate(() => (document.adoptedStyleSheets = []));
+
+  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+});
+
+test("once the user zooms, resizing the window keeps their zoom", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".map-pin")).toHaveCount(8);
+  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  const fittedSpread = await pinSpread(page);
+
+  await map(page).getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
+
+  await page.setViewportSize({ width: 1000, height: 720 });
+  // Two frames: the map has seen its new size by the second one.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect((await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
 });

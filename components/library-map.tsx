@@ -39,8 +39,27 @@ export default function LibraryMap({
         .addTo(map);
       markers.set(slug, marker);
     }
-    map.fitBounds(L.latLngBounds(libraries.map(({ lat, lng }) => [lat, lng])), { padding: [24, 24] });
+    const bounds = L.latLngBounds(libraries.map(({ lat, lng }) => [lat, lng]));
+    let fitting = false;
+    let userMoved = false;
+    const fit = () => {
+      fitting = true;
+      map.fitBounds(bounds, { padding: [24, 24], animate: false }); // not animated, so its zoomstart fires while `fitting`
+      fitting = false;
+    };
+    fit();
+    map.on("dragstart zoomstart", () => {
+      if (!fitting) userMoved = true;
+    });
+    // The box may have no size at first (a background tab), so fit again once it has one, until the user pans or zooms.
+    const observer = new ResizeObserver(() => {
+      map.invalidateSize();
+      const { x, y } = map.getSize();
+      if (x && y && !userMoved) fit();
+    });
+    observer.observe(container.current!);
     return () => {
+      observer.disconnect();
       map.remove();
       markers.clear();
     };
