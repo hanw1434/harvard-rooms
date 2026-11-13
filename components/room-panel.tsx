@@ -35,7 +35,7 @@ export function RoomLink({ id, children }: { id: string; children: React.ReactNo
 }
 
 /** The room named by the URL's `room` param, in a modal side panel (a full-screen sheet on phones). */
-export function RoomPanel({ rooms, date }: { rooms: Room[]; date: string }) {
+export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; when: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opened = useRef<string>(null); // whose link gets focus back on close
   const pressedBackdrop = useRef(false);
@@ -67,12 +67,12 @@ export function RoomPanel({ rooms, date }: { rooms: Room[]; date: string }) {
       onClick={(event) => pressedBackdrop.current && event.target === event.currentTarget && event.currentTarget.close()}
       className="ml-auto h-dvh max-h-none w-full max-w-none border-border bg-background text-foreground backdrop:bg-black/40 sm:w-[420px] sm:border-l"
     >
-      {room && <RoomDetails room={room} date={date} onClose={() => dialog.current?.close()} />}
+      {room && <RoomDetails room={room} date={date} when={when} onClose={() => dialog.current?.close()} />}
     </dialog>
   );
 }
 
-function RoomDetails({ room, date, onClose }: { room: Room; date: string; onClose: () => void }) {
+function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; when: string; onClose: () => void }) {
   const seats = `${room.capacity} ${room.capacity === 1 ? "seat" : "seats"}`;
   const ranges = freeRanges(room.slots);
 
@@ -102,7 +102,7 @@ function RoomDetails({ room, date, onClose }: { room: Room; date: string; onClos
           // eslint-disable-next-line @next/next/no-img-element
           <img src={room.photoUrl} alt={room.name} loading="lazy" className="aspect-[20/13] w-full rounded-lg object-cover" />
         )}
-        <p className="text-lg font-semibold">{availabilityLabel(room, date)}</p>
+        <p className="text-lg font-semibold">{availabilityLabel(room, date, when)}</p>
         {!!room.amenities?.length && (
           <section>
             <h3 id="room-panel-amenities" className="font-semibold">

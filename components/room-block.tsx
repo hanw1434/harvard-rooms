@@ -4,7 +4,7 @@ import { RoomLink } from "./room-panel";
 import { TodayStrip } from "./today-strip";
 
 /** One room at a glance: name, floor and seats, when it is free, and its day as a strip. Clicking it opens its panel. */
-export function RoomBlock({ room, date }: { room: Room; date: string }) {
+export function RoomBlock({ room, date, when }: { room: Room; date: string; when: string }) {
   const seats = `${room.capacity} ${room.capacity === 1 ? "seat" : "seats"}`;
   const emphasis = room.freeNow ? "text-accent" : room.nextAvailable ? "" : "text-muted";
 
@@ -16,7 +16,7 @@ export function RoomBlock({ room, date }: { room: Room; date: string }) {
         </h2>
         <p className="text-sm text-muted">{room.floor ? `${room.floor} · ${seats}` : seats}</p>
       </div>
-      <p className={`font-semibold ${emphasis}`}>{availabilityLabel(room, date)}</p>
+      <p className={`font-semibold ${emphasis}`}>{availabilityLabel(room, date, when)}</p>
       <div className="mt-auto">
         <TodayStrip slots={room.slots} />
       </div>
