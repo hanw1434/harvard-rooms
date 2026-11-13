@@ -79,6 +79,28 @@ test("changing a filter keeps the page's other parameters", async ({ page }) => 
   await expect(page).toHaveURL(`/library/lamont?other=kept&size=2&date=${date}&from=13%3A00`);
 });
 
+test("the open room stays in the URL while filters change", async ({ page }) => {
+  await page.goto("/library/lamont?room=lamont-5&size=4"); // Room 340 seats 2, so it is left out
+
+  await expect(page.getByRole("dialog")).toBeHidden();
+  await filters(page).getByLabel("Group size").selectOption("2");
+
+  await expect(page).toHaveURL("/library/lamont?room=lamont-5&size=2");
+  await expect(page.getByRole("dialog", { name: "Room 340" })).toBeVisible();
+});
+
+test("a room's panel names the chosen time", async ({ page }) => {
+  await page.goto("/");
+  const date = await tomorrow(page);
+  const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+
+  await page.goto(`/library/lamont?date=${date}&from=12:00&room=lamont-4`);
+
+  const panel = page.getByRole("dialog", { name: "Room 330" });
+  await expect(panel).toContainText(new RegExp(`Free at ${day} 12 PM|Next available|No openings soon`));
+  await expect(panel).not.toContainText("Free now");
+});
+
 test("quick changes in a row all apply, even while the page is still catching up", async ({ page }) => {
   await page.goto("/library/lamont?other=kept");
   // Slow the page's data down, as a slow source would.
