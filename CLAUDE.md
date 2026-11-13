@@ -23,7 +23,7 @@ Next.js 16 (App Router) + TypeScript + Tailwind 4, npm, Node 26. This Next.js ve
 | `npm run typecheck` | Generate route types, then `tsc --noEmit` |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest, `**/*.test.ts(x)`); one file: `npx vitest run lib/theme.test.ts` |
-| `npm run e2e` | Browser tests (Playwright, Chromium, `e2e/*.spec.ts`); builds and serves the app on port 3100. First run: `npx playwright install chromium` |
+| `npm run e2e` | Browser tests (Playwright, Chromium, `e2e/*.spec.ts`); builds and serves the app on port `E2E_PORT` (default 3100), never reusing a server already there. In a worktree, set a unique port so parallel agents don't collide: `E2E_PORT=3150 npm run e2e`. First run: `npx playwright install chromium` |
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit and browser tests on every PR and push to `main`.
 
