@@ -112,3 +112,27 @@ test("once the user zooms, resizing the window keeps their zoom", async ({ page 
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect((await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
 });
+
+test("changing a filter keeps the user's zoom, and pins open libraries with the new filter", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".map-pin")).toHaveCount(8);
+  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  const fittedSpread = await pinSpread(page);
+
+  await map(page).getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
+
+  await page.getByRole("form", { name: "Filters" }).getByLabel("Group size").selectOption("8");
+  // The rows link with the new filter once the page has its new libraries; two frames later the map has them too.
+  await expect(libraryList(page).getByRole("link", { name: /Tozzer Library/ })).toHaveAttribute(
+    "href",
+    "/library/tozzer?size=8",
+  );
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect((await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
+
+  await map(page).getByRole("button", { name: "Zoom out" }).click(); // back to a view with every pin
+  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await map(page).getByTitle("Tozzer Library").click();
+  await expect(page).toHaveURL("/library/tozzer?size=8");
+});
