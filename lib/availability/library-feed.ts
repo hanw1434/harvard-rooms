@@ -89,11 +89,10 @@ function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] 
   return feed;
 }
 
-/** A GET or POST that names the app as an unofficial client, gives up after 10 s, and throws on an error status. */
-export async function request(fetchFn: typeof fetch, url: string, init?: RequestInit): Promise<Response> {
+/** A GET that names the app as an unofficial client, gives up after 10 s, and throws on an error status. */
+export async function request(fetchFn: typeof fetch, url: string): Promise<Response> {
   const response = await fetchFn(url, {
-    ...init,
-    headers: { "User-Agent": `${siteConfig.name.replace(/\s/g, "")}/0.1 (unofficial)`, ...init?.headers },
+    headers: { "User-Agent": `${siteConfig.name.replace(/\s/g, "")}/0.1 (unofficial)` },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);

@@ -1,10 +1,10 @@
-// Rooms and their availability from Harvard Library's main LibCal site, read from the public pages and endpoint that
-// its own booking pages use, without logging in. Plain code with an injected fetch; index.ts caches each call.
-// Countway's separate LibCal site is #12.
+// Rooms and their availability from Harvard Library's main LibCal site, read from public pages anyone can open
+// without logging in. Plain code with an injected fetch; index.ts caches each call. Countway's separate LibCal site
+// is #12.
 
 import { addDays, toMinutes, toTime } from "../time";
 import { request, slugOf } from "./library-feed";
-import { newYorkNow, type Rooms, type Slot, type SourceRoom } from "./service";
+import { newYorkNow, type Rooms, type SourceRoom } from "./service";
 
 const BASE = "https://libcal.library.harvard.edu";
 
@@ -12,8 +12,8 @@ const BASE = "https://libcal.library.harvard.edu";
 type LibCalLocation = { lid: number; slug: string };
 /** A room as LibCal lists it; its slots and booking link depend on the date. */
 type LibCalRoom = Omit<SourceRoom, "slots" | "bookingUrl">;
-/** A location's slots on a date by room id, and when they were fetched (ISO instant). */
-type LibCalAvailability = { slots: Record<string, Slot[]>; fetchedAt: string };
+/** A location's free slot start times on a date by room id, and when they were fetched (ISO instant). */
+type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string };
 
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
@@ -63,26 +63,33 @@ function parseRooms(html: string): LibCalRoom[] {
     });
 }
 
-type GridSlot = { start: string; end: string; itemId: number; className?: string };
-const GRID_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/; // "2026-11-13 15:30:00", New York wall-clock
+const SLOT_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/; // "2026-11-13 15:30:00", New York wall-clock
+const attribute = (tag: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
-/** The grid's slots that start on the date, by room id, in 15-minute steps; a slot with a class name isn't free. */
-function parseGrid(grid: { slots: GridSlot[] }, date: string): Record<string, Slot[]> {
-  if (!Array.isArray(grid?.slots)) throw new Error("Unreadable availability from LibCal");
-  const byRoom: Record<string, Slot[]> = {};
-  for (const { start, end, itemId, className } of grid.slots) {
-    if (!GRID_TIME.test(start) || !GRID_TIME.test(end)) throw new Error(`Unreadable LibCal slot: ${start} – ${end}`);
+/**
+ * The free 15-minute slots on the date in a location's accessible availability page, by room id. The page has a
+ * checkbox for each slot a booking can start in; booked and unavailable times aren't listed.
+ */
+function parseFreeTimes(html: string, date: string): Record<string, string[]> {
+  if (!html.includes('id="s-lc-eq-filters-form"')) throw new Error("No availability in LibCal's page");
+  const free: Record<string, string[]> = {};
+  for (const [checkbox] of html.matchAll(/<input[^>]*class="booking-checkbox"[^>]*>/g)) {
+    const [eid, start, end] = ["data-eid", "data-start", "data-end"].map((name) => attribute(checkbox, name));
+    if (!eid || !SLOT_TIME.test(start) || !SLOT_TIME.test(end)) throw new Error(`Unreadable LibCal slot: ${checkbox}`);
     if (start.slice(0, 10) !== date) continue;
     // Slots seen so far are 15 minutes; a longer one is split. One that ends on the next day ends at midnight.
     const until = end.slice(0, 10) === date ? toMinutes(end.slice(11, 16)) : 24 * 60;
     for (let minute = toMinutes(start.slice(11, 16)); minute < until; minute += 15) {
-      (byRoom[itemId] ??= []).push({ start: toTime(minute), free: !className });
+      (free[eid] ??= []).push(toTime(minute));
     }
   }
-  return byRoom;
+  return free;
 }
 
-/** LibCal's public pages and availability endpoint, each fetched and read as plain data. */
+/** Slot start times over a whole day; the service keeps those within the library's opening hours. */
+const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
+
+/** LibCal's public pages, each fetched and read as plain data. No Referer or other borrowed header is sent. */
 export function libcalClient(fetchFn: typeof fetch = fetch) {
   const text = async (url: string) => (await request(fetchFn, url)).text();
 
@@ -107,27 +114,14 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
       return Math.round((last - Date.parse(today)) / 86_400_000);
     },
 
-    /** A location's availability on a date. */
-    async availability(lid: number, date: string): Promise<LibCalAvailability> {
-      const response = await request(fetchFn, `${BASE}/spaces/availability/grid`, {
-        method: "POST",
-        headers: { Referer: `${BASE}/reserve` }, // LibCal answers "Invalid Referrer." without one of its pages
-        // What LibCal's own pages send; gid 0 and eid -1 are every room in the location.
-        body: new URLSearchParams({
-          lid: String(lid),
-          gid: "0",
-          eid: "-1",
-          seat: "0",
-          seatId: "0",
-          zone: "0",
-          start: date,
-          end: addDays(date, 1),
-          pageIndex: "0",
-          pageSize: "18",
-        }),
-      });
-      return { slots: parseGrid(await response.json(), date), fetchedAt: new Date().toISOString() };
-    },
+    /** A location's free times on a date, from the page LibCal offers screen-reader users in place of its grid. */
+    availability: async (lid: number, date: string): Promise<LibCalAvailability> => ({
+      free: parseFreeTimes(
+        await text(`${BASE}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=0&date=${date}`),
+        date,
+      ),
+      fetchedAt: new Date().toISOString(),
+    }),
   };
 }
 
@@ -144,7 +138,7 @@ export function libcalRooms(libcal: LibCal): Rooms {
       try {
         const location = await locationOf(libcal, slug);
         if (!location) throw new Error(`No LibCal location for ${slug}`);
-        const [rooms, { slots, fetchedAt }] = await Promise.all([
+        const [rooms, { free, fetchedAt }] = await Promise.all([
           libcal.rooms(location.lid),
           libcal.availability(location.lid, date),
         ]);
@@ -153,7 +147,8 @@ export function libcalRooms(libcal: LibCal): Rooms {
             ...room,
             // The room's LibCal page, its grid opened on the date (checked: ?date=2026-11-20 shows 20 November).
             bookingUrl: `${BASE}/space/${room.id}?date=${date}`,
-            slots: slots[room.id] ?? [],
+            // Every time LibCal doesn't list as free is booked or unavailable, past times today included.
+            slots: DAY.map((start) => ({ start, free: free[room.id]?.includes(start) ?? false })),
           })),
           fetchedAt,
         };

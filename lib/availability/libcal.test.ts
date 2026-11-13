@@ -1,17 +1,18 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { slotRuns } from "../time";
 import { hasLibCalRooms, libcalClient, libcalRooms } from "./libcal";
 import { feedPlaces, libraryFeedLoader } from "./library-feed";
-import { createAvailabilityService, newYorkNow } from "./service";
+import { createAvailabilityService, newYorkNow, type Slot } from "./service";
 
-// Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 around 3:15 PM. To re-record,
-// ask for what libcal.ts asks for (header Referer: https://libcal.library.harvard.edu/reserve on the grid's POST):
+// Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 between 3:15 and 3:50 PM with no
+// Referer. To re-record, ask for what libcal.ts asks for:
 // - libcal-locations.html: https://libcal.library.harvard.edu/r/accessible
 // - libcal-rooms-<location>.html: https://libcal.library.harvard.edu/r/search?m=s&lid=<lid>&gid=0&capacity=0
 // - libcal-booking-window.html: https://libcal.library.harvard.edu/r/search?m=t&lid=2521&gid=0&capacity=0&date=<today
 //   plus 28 days>&start=10:00&end=11:00
-// - libcal-grid-<location>-<date>.json: POST https://libcal.library.harvard.edu/spaces/availability/grid with
-//   lid=<lid>&gid=0&eid=-1&seat=0&seatId=0&zone=0&start=<date>&end=<the next day>&pageIndex=0&pageSize=18
+// - libcal-availability-<location>-<date>.html:
+//   https://libcal.library.harvard.edu/r/accessible/availability?lid=<lid>&zone=0&gid=0&capacity=0&space=0&date=<date>
 // Three were recorded at equivalent addresses LibCal serves the same page for: the locations with
 // "?lid=2521&gid=4256", Cabot's rooms at "/r/search/cabotlibrary?…&search=", the window with date=2026-12-10.
 // The library feed's fixtures are listed in library-feed.test.ts.
@@ -31,31 +32,31 @@ const recorded = {
     [TOZZER]: fixture("libcal-rooms-tozzer.html"),
     [FINE_ARTS]: fixture("libcal-rooms-fine-arts.html"), // only seats, so no rooms
   } as Record<number, string>,
-  grids: {
-    [`${CABOT} 2026-11-13`]: fixture("libcal-grid-cabot-2026-11-13.json"),
-    [`${TOZZER} 2026-11-14`]: fixture("libcal-grid-tozzer-2026-11-14.json"), // Saturday: closed
-    [`${TOZZER} 2026-11-16`]: fixture("libcal-grid-tozzer-2026-11-16.json"),
+  availability: {
+    [`${CABOT} 2026-11-13`]: fixture("libcal-availability-cabot-2026-11-13.html"), // at 3:48 PM
+    [`${TOZZER} 2026-11-14`]: fixture("libcal-availability-tozzer-2026-11-14.html"), // Saturday: closed
+    [`${TOZZER} 2026-11-16`]: fixture("libcal-availability-tozzer-2026-11-16.html"),
   } as Record<string, string>,
 };
 
-/** A request as the fetch below sees it: its URL, and the fields of a form it posts. */
-type Request = { url: URL; form: URLSearchParams };
+/** A request as the fetch below sees it. */
+type Request = { url: URL; headers: Headers };
 
 /**
  * A fetch that answers the library feed's and LibCal's URLs with the recorded responses. `answer` can give another
  * body, or an error status, for a request. Locations without a recorded rooms page get Tozzer's as a stand-in, and
- * dates without a recorded grid get the closed day's empty one.
+ * dates without recorded availability get the closed day's page, which lists no free times.
  */
 function liveFetch(answer: (request: Request) => string | number | undefined = () => undefined): typeof fetch {
   return async (input, init) => {
-    const request = { url: new URL(String(input)), form: new URLSearchParams(init?.body ? String(init.body) : "") };
+    const request = { url: new URL(String(input)), headers: new Headers(init?.headers) };
     const body = answer(request) ?? recordedAnswer(request);
     return typeof body === "number" ? new Response("Server error", { status: body }) : new Response(body);
   };
 }
 
-function recordedAnswer({ url, form }: Request): string {
-  const lid = Number(url.searchParams.get("lid") ?? form.get("lid"));
+function recordedAnswer({ url }: Request): string {
+  const lid = Number(url.searchParams.get("lid"));
   switch (url.pathname) {
     case "/api/v1/library/rooms":
       return recorded.feedLibraries;
@@ -65,8 +66,11 @@ function recordedAnswer({ url, form }: Request): string {
       return recorded.locations;
     case "/r/search":
       return url.searchParams.get("m") === "t" ? recorded.window : (recorded.rooms[lid] ?? recorded.rooms[TOZZER]);
-    case "/spaces/availability/grid":
-      return recorded.grids[`${lid} ${form.get("start")}`] ?? recorded.grids[`${TOZZER} 2026-11-14`];
+    case "/r/accessible/availability":
+      return (
+        recorded.availability[`${lid} ${url.searchParams.get("date")}`] ??
+        recorded.availability[`${TOZZER} 2026-11-14`]
+      );
   }
   throw new Error(`Unexpected request: ${url}`);
 }
@@ -124,7 +128,7 @@ describe("LibCal rooms", () => {
   });
 
   it("takes each room's thumbnail as its photo", async () => {
-    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T15:37:00-05:00");
+    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00");
     const photo = (name: string) => rooms.find((room) => room.name === name)?.photoUrl;
 
     expect(rooms).toHaveLength(19);
@@ -139,14 +143,20 @@ describe("LibCal rooms", () => {
 });
 
 /** Slots as a strip: the first slot's start, then "." for each free slot and "x" for each other, e.g. "09:00 ...x". */
-const strip = (slots: { start: string; free: boolean }[]) =>
+const strip = (slots: Slot[]) =>
   slots.length ? `${slots[0].start} ${slots.map((slot) => (slot.free ? "." : "x")).join("")}` : "";
 
+/** The free runs in a room's slots: ["18:00–20:30", "21:30–22:00"]. */
+const freeRuns = (slots: Slot[]) =>
+  slotRuns(slots)
+    .filter((run) => run.free)
+    .map((run) => `${run.start}–${run.end}`);
+
 describe("LibCal availability", () => {
-  it("reads LibCal's 15-minute slots, a slot with a class name being booked or unavailable", async () => {
+  it("reads the 15-minute slots LibCal lists as free; the rest of the open hours are booked or unavailable", async () => {
     const { rooms } = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00");
 
-    // Monday 9 AM – 5 PM, all free; the last 15 minutes are too short for the rooms' 30-minute minimum.
+    // Monday 9 AM – 5 PM, all free but the last 15 minutes, too short for the rooms' 30-minute minimum.
     expect(rooms.map((room) => strip(room.slots))).toEqual([
       "09:00 ...............................x",
       "09:00 ...............................x",
@@ -155,19 +165,20 @@ describe("LibCal availability", () => {
     expect(rooms.map((room) => room.nextAvailable)).toEqual(Array(3).fill({ date: "2026-11-16", time: "09:00" }));
   });
 
-  it("has no slots for times already past today, and counts the rooms free now", async () => {
-    // Recorded at 3:15 PM, so LibCal's grid starts at 3:30 PM; at 3:37 only Chat Booth B is free.
-    const { library, rooms } = await roomsAt("cabot-science-library", "2026-11-13T15:37:00-05:00");
+  it("reads a busy day, with times already past as not free, and counts the rooms free now", async () => {
+    // Recorded at 3:48 PM; at 4:05 PM four rooms are free.
+    const { library, rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00");
 
-    expect(library.freeNow).toBe(1);
-    expect(rooms[0]).toMatchObject({
-      name: "Chat Booth B (Room #LL00.20)",
-      freeNow: true,
-      capacity: 1,
-      type: "Cabot Library Chat Booths",
-    });
+    expect(library.freeNow).toBe(4);
+    expect(rooms.filter((room) => room.freeNow).map((room) => room.name)).toEqual([
+      "Chat Booth A (Room #LL00.10)",
+      "Group Study Room (Room #L202)",
+      "Group Study Room (Room #LL09)",
+      "Group Study Room (Room #LL10)",
+    ]);
     const iceCube = rooms.find((room) => room.name === "Ice Cube (Room #103)")!;
-    expect(strip(iceCube.slots)).toBe("15:30 xxxxxxxxxx..........xxxx..");
+    expect(iceCube.slots[0]).toEqual({ start: "00:00", free: false }); // Cabot opened at midnight
+    expect(freeRuns(iceCube.slots)).toEqual(["18:00–20:30", "21:30–22:00"]);
     expect(iceCube.nextAvailable).toEqual({ date: "2026-11-13", time: "18:00" });
   });
 
@@ -175,55 +186,39 @@ describe("LibCal availability", () => {
     const { rooms } = await roomsAt("tozzer-library", "2026-11-14T10:00:00-05:00"); // Saturday
 
     expect(rooms.map((room) => room.slots)).toEqual([[], [], []]);
-    // Tozzer is closed Sunday too; Monday's grid is the recorded one.
+    // Tozzer is closed Sunday too; Monday's availability is the recorded one.
     expect(rooms.map((room) => room.nextAvailable)).toEqual(Array(3).fill({ date: "2026-11-16", time: "09:00" }));
   });
 
-  it("asks LibCal for the location's grid for the one date", async () => {
+  it("asks LibCal's public availability page for the location and date, with no Referer", async () => {
     const asked: Request[] = [];
     await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00", liveFetch((request) => void asked.push(request)));
 
-    const grids = asked.filter(({ url }) => url.pathname === "/spaces/availability/grid");
-    expect(grids.map(({ form }) => Object.fromEntries(form))).toEqual([
-      {
-        lid: "17347",
-        gid: "0",
-        eid: "-1",
-        seat: "0",
-        seatId: "0",
-        zone: "0",
-        start: "2026-11-16",
-        end: "2026-11-17",
-        pageIndex: "0",
-        pageSize: "18",
-      },
+    const availability = asked.filter(({ url }) => url.pathname === "/r/accessible/availability");
+    expect(availability.map(({ url }) => url.search)).toEqual([
+      "?lid=17347&zone=0&gid=0&capacity=0&space=0&date=2026-11-16",
     ]);
+    const libcal = asked.filter(({ url }) => url.hostname === "libcal.library.harvard.edu");
+    expect(new Set(libcal.map(({ headers }) => [...headers.keys()].join()))).toEqual(new Set(["user-agent"]));
+    expect(new Set(libcal.map(({ headers }) => headers.get("User-Agent")))).toEqual(
+      new Set(["StudyRooms/0.1 (unofficial)"]),
+    );
   });
 
-  it("splits a slot longer than 15 minutes into 15-minute steps, and leaves a gap where LibCal has no slot", async () => {
-    const grid = JSON.stringify({
-      slots: [
-        { start: "2026-11-16 09:00:00", end: "2026-11-16 10:00:00", itemId: 153722, checksum: "a" },
-        { start: "2026-11-16 10:00:00", end: "2026-11-16 10:30:00", itemId: 153722, className: "s-lc-eq-checkout" },
-        { start: "2026-11-16 11:00:00", end: "2026-11-16 11:15:00", itemId: 153722, checksum: "b" },
-      ],
-    });
+  it("splits a free slot longer than 15 minutes into 15-minute steps", async () => {
+    const checkbox = (start: string, end: string) =>
+      `<input type="checkbox" class="booking-checkbox" data-eid="153722" data-start="${start}" data-end="${end}">`;
+    const page = `<form id="s-lc-eq-filters-form"></form>
+      ${checkbox("2026-11-16 09:00:00", "2026-11-16 10:00:00")}
+      ${checkbox("2026-11-16 11:00:00", "2026-11-16 11:15:00")}`;
 
     const { rooms } = await roomsAt(
       "tozzer-library",
       "2026-11-16T09:00:00-05:00",
-      liveFetch(({ url }) => (url.pathname === "/spaces/availability/grid" ? grid : undefined)),
+      liveFetch(({ url }) => (url.pathname === "/r/accessible/availability" ? page : undefined)),
     );
 
-    expect(rooms.find((room) => room.id === "153722")!.slots).toEqual([
-      { start: "09:00", free: true },
-      { start: "09:15", free: true },
-      { start: "09:30", free: true },
-      { start: "09:45", free: true },
-      { start: "10:00", free: false },
-      { start: "10:15", free: false },
-      { start: "11:00", free: true },
-    ]);
+    expect(freeRuns(rooms.find((room) => room.id === "153722")!.slots)).toEqual(["09:00–10:00", "11:00–11:15"]);
   });
 });
 
@@ -234,7 +229,7 @@ async function librariesAt(instant: string, fetchFn = liveFetch()) {
 
 describe("LibCal libraries", () => {
   it("lists each LibCal location with rooms, at the library feed's place for the same name", async () => {
-    const { libraries } = await librariesAt("2026-11-13T15:37:00-05:00");
+    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00");
 
     // Fine Arts books only seats. Widener's old LibCal location (14253) is no longer on LibCal's location menu,
     // and Lamont and the rest of the feed's libraries were never LibCal locations.
@@ -258,7 +253,7 @@ describe("LibCal libraries", () => {
   it("leaves out a LibCal location the library feed doesn't list, without asking for its rooms", async () => {
     const asked: Request[] = [];
     const { libraries } = await librariesAt(
-      "2026-11-13T15:37:00-05:00",
+      "2026-11-13T16:05:00-05:00",
       liveFetch((request) => void asked.push(request)),
     );
 
@@ -296,28 +291,31 @@ describe("LibCal booking window", () => {
 });
 
 describe("LibCal failures", () => {
-  /** Answers Tozzer's grid with the body or status given. */
-  const tozzerGrid =
+  /** Answers Tozzer's availability page with the body or status given. */
+  const tozzerAvailability =
     (body: string | number) =>
-    ({ form }: Request) =>
-      form.get("lid") === String(TOZZER) ? body : undefined;
+    ({ url }: Request) =>
+      url.pathname === "/r/accessible/availability" && url.searchParams.get("lid") === String(TOZZER)
+        ? body
+        : undefined;
 
   const failures: Record<string, (request: Request) => string | number | undefined> = {
-    "Tozzer's grid answers with an error": tozzerGrid(503),
-    "Tozzer's grid isn't JSON": tozzerGrid("<html>Invalid Referrer.</html>"),
-    "Tozzer's grid has an unexpected shape": tozzerGrid('{"error":"x"}'),
-    "Tozzer's grid has a slot it can't read": tozzerGrid('{"slots":[{"start":"Monday","end":"","itemId":153722}]}'),
+    "Tozzer's availability answers with an error": tozzerAvailability(503),
+    "Tozzer's availability isn't the page it was": tozzerAvailability("<html>Maintenance</html>"),
+    "Tozzer's availability has a slot it can't read": tozzerAvailability(
+      '<form id="s-lc-eq-filters-form"></form><input class="booking-checkbox" data-eid="153722" data-start="Monday">',
+    ),
     "Tozzer's rooms answer with an error": ({ url }) =>
       url.searchParams.get("lid") === String(TOZZER) && url.searchParams.get("m") === "s" ? 500 : undefined,
   };
 
   it.each(Object.entries(failures))("shows Tozzer with no rooms, and the rest as usual, when %s", async (_, answer) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { libraries } = await librariesAt("2026-11-13T15:37:00-05:00", liveFetch(answer));
+    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00", liveFetch(answer));
     const { rooms } = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00", liveFetch(answer));
 
     expect(libraries.map(({ name, freeNow }) => ({ name, freeNow }))).toEqual([
-      { name: "Cabot Science Library", freeNow: 1 },
+      { name: "Cabot Science Library", freeNow: 4 },
       { name: "Harvard Divinity School Library", freeNow: 0 },
       { name: "Harvard-Yenching Library", freeNow: 0 },
       { name: "Loeb Music Library", freeNow: 0 },
@@ -330,6 +328,6 @@ describe("LibCal failures", () => {
   it("fails when LibCal's locations can't be read, so the page can say so", async () => {
     const fetchFn = liveFetch(({ url }) => (url.pathname === "/r/accessible" ? "<html>Maintenance</html>" : undefined));
 
-    await expect(librariesAt("2026-11-13T15:37:00-05:00", fetchFn)).rejects.toThrow(/locations/);
+    await expect(librariesAt("2026-11-13T16:05:00-05:00", fetchFn)).rejects.toThrow(/locations/);
   });
 });
