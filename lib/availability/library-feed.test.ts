@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeRooms } from "./fake-source";
-import { feedPlaces, libraryFeed } from "./library-feed";
+import { feedPlaces, libraryFeedLoader } from "./library-feed";
 import { createAvailabilityService, newYorkNow } from "./service";
 
 // Real responses recorded on Friday 13 November 2026 (the week of Sunday 8 November):
@@ -39,7 +39,7 @@ function feedFetch(answers: Partial<Record<keyof typeof recorded, string | numbe
 
 /** The service on live places from the feed (fetched with the given fetch) and fake rooms. */
 function serviceWith(fetchFn: typeof fetch) {
-  return createAvailabilityService({ ...feedPlaces(libraryFeed(fetchFn)), ...fakeRooms });
+  return createAvailabilityService({ ...feedPlaces(libraryFeedLoader(fetchFn)), ...fakeRooms });
 }
 
 /** Lists libraries as seen at a moment in time (written with its Boston offset). */
@@ -135,6 +135,15 @@ describe("library feed: when a fetch fails", () => {
     expect(later.libraries).toHaveLength(5);
   });
 
+  it("ignores LibCal hours it can't read for locations that aren't listed", async () => {
+    const grid = JSON.parse(recorded.hours);
+    grid.locations.find((l: { lid: number }) => l.lid === 8209).weeks[0].Monday.times = { status: "open", hours: [] };
+
+    const { libraries } = await listAt(feedFetch({ hours: JSON.stringify(grid) }), "2026-11-13T14:37:00-05:00");
+
+    expect(libraries).toHaveLength(5); // 8209 is the Arnold Arboretum's library, which books no rooms
+  });
+
   it("fails when no fetch has worked yet, so the page can say so", async () => {
     await expect(listAt(feedFetch({ libraries: 503 }), "2026-11-13T14:37:00-05:00")).rejects.toThrow(/503/);
     await expect(listAt(feedFetch({ rooms: "<html>" }), "2026-11-13T14:37:00-05:00")).rejects.toThrow();
@@ -142,7 +151,7 @@ describe("library feed: when a fetch fails", () => {
 });
 
 describe("library feed: hours", () => {
-  const hours = (slug: string, date: string) => feedPlaces(libraryFeed(feedFetch())).hours(slug, date);
+  const hours = (slug: string, date: string) => feedPlaces(libraryFeedLoader(feedFetch())).hours(slug, date);
 
   it("takes this week's hours from the feed and later weeks' from LibCal, in 24-hour time", async () => {
     expect(await hours("tozzer-library", "2026-11-13")).toEqual({ open: "09:00", close: "17:00" }); // "9am - 5pm"

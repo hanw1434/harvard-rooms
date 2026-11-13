@@ -1,6 +1,7 @@
 // Library places from Harvard Library's public JSON feed (what its Find a Space pages use): which libraries book
 // rooms on LibCal, where they are, and their hours. Plain code with an injected fetch; index.ts caches it.
 
+import { siteConfig } from "../site-config";
 import { toTime } from "../time";
 import type { Hours, Places, SourceLibrary } from "./service";
 
@@ -22,10 +23,9 @@ export type LibraryFeed = {
 
 // The parts of the responses that are used.
 type FeedRoom = { library: string; booking_link: string | null };
-type HoursLocation = {
-  lid: number;
-  weeks: Record<string, { date: string; times: { status: string; hours?: { from: string; to: string }[] } }>[];
-};
+type LibCalDay = { date: string; times: { status: string; hours?: { from: string; to: string }[] } };
+/** A LibCal hours location's weeks, each by weekday ("Sunday" …). */
+type HoursLocation = { lid: number; weeks: Record<string, LibCalDay>[] };
 type FeedLibrary = {
   id: string;
   name: string;
@@ -42,7 +42,7 @@ function time24(text: string): string {
 }
 
 /** One day's hours as LibCal gives them, as Hours; null when closed. */
-function dayHours(times: HoursLocation["weeks"][number][string]["times"]): Hours | null {
+function dayHours(times: LibCalDay["times"]): Hours | null {
   if (times.status === "24hours") return { open: "00:00", close: "24:00" };
   if (times.status !== "open") return null; // "closed", and also "ByApp", "text" (a note) and "not-set"
   // shortcut: a break between two ranges reads as open, and a close after midnight as midnight (Hours has one
@@ -52,9 +52,9 @@ function dayHours(times: HoursLocation["weeks"][number][string]["times"]): Hours
   return { open, close: close <= open ? "24:00" : close };
 }
 
-/** Each LibCal hours location's hours, by date. */
-function hoursByDate(location: HoursLocation): Record<string, Hours | null> {
-  const days = location.weeks.flatMap((week) => Object.values(week));
+/** A LibCal hours location's hours, by date; none for a missing location. */
+function hoursByDate(location: HoursLocation | undefined): Record<string, Hours | null> {
+  const days = location?.weeks.flatMap((week) => Object.values(week)) ?? [];
   return Object.fromEntries(days.map((day) => [day.date, dayHours(day.times)]));
 }
 
@@ -65,13 +65,16 @@ const slugOf = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-function parse(rooms: { results: { items: FeedRoom[] } }, libraries: FeedLibrary[], grid: { locations: HoursLocation[] }) {
+function parseFeed(
+  rooms: { results: { items: FeedRoom[] } },
+  libraries: FeedLibrary[],
+  grid: { locations: HoursLocation[] },
+): LibraryFeed {
   const onLibCal = new Set(
     rooms.results.items
       .filter((room) => URL.parse(room.booking_link ?? "")?.hostname === LIBCAL_HOST)
       .map((room) => room.library),
   );
-  const libcalHours = new Map(grid.locations.map((location) => [location.lid, hoursByDate(location)]));
   const feed: LibraryFeed = { libraries: [], hours: {} };
   for (const library of libraries.filter((l) => onLibCal.has(l.id))) {
     const { latitude, longitude } = library.coordinates;
@@ -79,19 +82,21 @@ function parse(rooms: { results: { items: FeedRoom[] } }, libraries: FeedLibrary
       throw new Error(`No coordinates for ${library.name} in the library feed`);
     }
     const { address_line1, address_line2, locality, administrative_area, postal_code } = library.address;
+    const region = [administrative_area, postal_code].filter(Boolean).join(" ");
     const slug = slugOf(library.name);
     feed.libraries.push({
       slug,
       name: library.name,
       lat: latitude,
       lng: longitude,
-      address: [address_line1, address_line2, locality, `${administrative_area} ${postal_code}`]
-        .filter((part) => part?.trim())
-        .map((part) => part!.trim())
+      address: [address_line1, address_line2, locality, region]
+        .map((part) => part?.trim())
+        .filter(Boolean)
         .join(", "),
     });
     const [location] = library.weeks_hours.locations;
-    feed.hours[slug] = { ...libcalHours.get(location.lid), ...hoursByDate(location) };
+    const later = grid.locations.find((l) => l.lid === location.lid);
+    feed.hours[slug] = { ...hoursByDate(later), ...hoursByDate(location) };
   }
   if (!feed.libraries.length) throw new Error("No libraries with LibCal rooms in the library feed");
   return feed;
@@ -99,7 +104,7 @@ function parse(rooms: { results: { items: FeedRoom[] } }, libraries: FeedLibrary
 
 async function getJson(fetchFn: typeof fetch, url: string) {
   const response = await fetchFn(url, {
-    headers: { "User-Agent": "StudyRooms/0.1 (unofficial)" },
+    headers: { "User-Agent": `${siteConfig.name.replace(/\s/g, "")}/0.1 (unofficial)` },
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
@@ -110,14 +115,14 @@ async function getJson(fetchFn: typeof fetch, url: string) {
  * A loader of the library feed that keeps the last good copy: when a fetch fails or a response can't be read, it
  * returns what the last load that worked returned, and throws only when none has.
  */
-export function libraryFeed(fetchFn: typeof fetch = fetch): () => Promise<LibraryFeed> {
+export function libraryFeedLoader(fetchFn: typeof fetch = fetch): () => Promise<LibraryFeed> {
   let lastGood: LibraryFeed | undefined;
   return async () => {
     try {
       // One request after another, so a failure doesn't send the rest.
       const rooms = await getJson(fetchFn, ROOMS_URL);
       const libraries = await getJson(fetchFn, LIBRARIES_URL);
-      return (lastGood = parse(rooms, libraries, await getJson(fetchFn, HOURS_URL)));
+      return (lastGood = parseFeed(rooms, libraries, await getJson(fetchFn, HOURS_URL)));
     } catch (error) {
       if (!lastGood) throw error;
       console.error("Couldn't refresh the library feed; keeping the last good copy.", error);

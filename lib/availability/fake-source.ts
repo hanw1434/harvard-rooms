@@ -164,7 +164,7 @@ function roomsOf(slug: string): (typeof LIBRARIES)[number]["rooms"] {
 }
 
 /** Slot start times over a whole day; the service keeps those within the library's hours. */
-const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
+const SLOT_STARTS = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
 
 /** The fake libraries and their hours. */
 export const fakePlaces: Places = {
@@ -184,7 +184,7 @@ export const fakeRooms: Rooms = {
     const rooms = roomsOf(slug).map(([name, capacity, type], i) => {
       const id = `${slug}-${i + 1}`;
       // About 40% of hours are booked, in whole hours like real bookings.
-      const slots = DAY.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
+      const slots = SLOT_STARTS.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
       return {
         id,
         name,

@@ -11,7 +11,6 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npm run start -- -p ${port}`,
     env: { DATA_SOURCE: "fake" }, // a production build would otherwise use the live library feed
-
     url: `http://localhost:${port}`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

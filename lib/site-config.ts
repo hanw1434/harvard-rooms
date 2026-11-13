@@ -8,4 +8,6 @@ export const siteConfig = {
    * stay fake in both until the live LibCal source (#9).
    */
   dataSource: process.env.DATA_SOURCE ?? (process.env.NODE_ENV === "production" ? "live" : "fake"),
+  /** How long the server keeps the library feed (and its hours): a Next.js cacheLife profile, "days" is a day. */
+  libraryFeedCacheLife: "days" as const,
 };
