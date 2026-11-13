@@ -4,14 +4,16 @@ import { hasLibCalRooms, libcalClient, libcalRooms } from "./libcal";
 import { feedPlaces, libraryFeedLoader } from "./library-feed";
 import { createAvailabilityService, newYorkNow } from "./service";
 
-// Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 around 3:15 PM:
-// - libcal-locations.html: https://libcal.library.harvard.edu/r/accessible?lid=2521&gid=4256
-// - libcal-rooms-cabot.html: https://libcal.library.harvard.edu/r/search/cabotlibrary?m=s&lid=2521&gid=0&capacity=0&search=
-// - libcal-rooms-tozzer.html: https://libcal.library.harvard.edu/r/search?m=s&lid=17347&gid=0&capacity=0
-// - libcal-rooms-fine-arts.html: https://libcal.library.harvard.edu/r/search?m=s&lid=14422&gid=0&capacity=0
-// - libcal-booking-window.html: https://libcal.library.harvard.edu/r/search?m=t&lid=2521&gid=0&capacity=0&date=2026-12-10&start=10:00&end=11:00
+// Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 around 3:15 PM. To re-record,
+// ask for what libcal.ts asks for (header Referer: https://libcal.library.harvard.edu/reserve on the grid's POST):
+// - libcal-locations.html: https://libcal.library.harvard.edu/r/accessible
+// - libcal-rooms-<location>.html: https://libcal.library.harvard.edu/r/search?m=s&lid=<lid>&gid=0&capacity=0
+// - libcal-booking-window.html: https://libcal.library.harvard.edu/r/search?m=t&lid=2521&gid=0&capacity=0&date=<today
+//   plus 28 days>&start=10:00&end=11:00
 // - libcal-grid-<location>-<date>.json: POST https://libcal.library.harvard.edu/spaces/availability/grid with
-//   lid=<2521 or 17347>&gid=0&eid=-1&seat=0&seatId=0&zone=0&start=<date>&end=<the next day>&pageIndex=0&pageSize=18
+//   lid=<lid>&gid=0&eid=-1&seat=0&seatId=0&zone=0&start=<date>&end=<the next day>&pageIndex=0&pageSize=18
+// Three were recorded at equivalent addresses LibCal serves the same page for: the locations with
+// "?lid=2521&gid=4256", Cabot's rooms at "/r/search/cabotlibrary?…&search=", the window with date=2026-12-10.
 // The library feed's fixtures are listed in library-feed.test.ts.
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
@@ -91,7 +93,7 @@ describe("LibCal rooms", () => {
   it("lists a library's rooms with their capacity, category and booking page for the date", async () => {
     const { rooms } = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00");
 
-    // HUNAP Carrels, also at Tozzer, is booked by the seat, so it isn't a room. LibCal gives no floors.
+    // HUNAP Carrels, also at Tozzer, is booked by the seat, so it isn't a room. LibCal has no floors.
     expect(rooms.map((room) => room.floor)).toEqual([undefined, undefined, undefined]);
     expect(rooms).toMatchObject([
       {
@@ -184,17 +186,26 @@ describe("LibCal availability", () => {
     const grids = asked.filter(({ url }) => url.pathname === "/spaces/availability/grid");
     expect(grids.map(({ form }) => Object.fromEntries(form))).toEqual([
       {
-        ...{ lid: "17347", gid: "0", eid: "-1", seat: "0", seatId: "0", zone: "0" },
-        ...{ start: "2026-11-16", end: "2026-11-17", pageIndex: "0", pageSize: "18" },
+        lid: "17347",
+        gid: "0",
+        eid: "-1",
+        seat: "0",
+        seatId: "0",
+        zone: "0",
+        start: "2026-11-16",
+        end: "2026-11-17",
+        pageIndex: "0",
+        pageSize: "18",
       },
     ]);
   });
 
-  it("splits a slot longer than 15 minutes into 15-minute steps", async () => {
+  it("splits a slot longer than 15 minutes into 15-minute steps, and leaves a gap where LibCal has no slot", async () => {
     const grid = JSON.stringify({
       slots: [
         { start: "2026-11-16 09:00:00", end: "2026-11-16 10:00:00", itemId: 153722, checksum: "a" },
         { start: "2026-11-16 10:00:00", end: "2026-11-16 10:30:00", itemId: 153722, className: "s-lc-eq-checkout" },
+        { start: "2026-11-16 11:00:00", end: "2026-11-16 11:15:00", itemId: 153722, checksum: "b" },
       ],
     });
 
@@ -204,7 +215,15 @@ describe("LibCal availability", () => {
       liveFetch(({ url }) => (url.pathname === "/spaces/availability/grid" ? grid : undefined)),
     );
 
-    expect(strip(rooms.find((room) => room.id === "153722")!.slots)).toBe("09:00 ....xx");
+    expect(rooms.find((room) => room.id === "153722")!.slots).toEqual([
+      { start: "09:00", free: true },
+      { start: "09:15", free: true },
+      { start: "09:30", free: true },
+      { start: "09:45", free: true },
+      { start: "10:00", free: false },
+      { start: "10:15", free: false },
+      { start: "11:00", free: true },
+    ]);
   });
 });
 
@@ -217,7 +236,8 @@ describe("LibCal libraries", () => {
   it("lists each LibCal location with rooms, at the library feed's place for the same name", async () => {
     const { libraries } = await librariesAt("2026-11-13T15:37:00-05:00");
 
-    // Fine Arts books only seats; Widener, Lamont and the rest of the feed's libraries aren't LibCal locations.
+    // Fine Arts books only seats. Widener's old LibCal location (14253) is no longer on LibCal's location menu,
+    // and Lamont and the rest of the feed's libraries were never LibCal locations.
     expect(libraries.map(({ slug, name, address }) => ({ slug, name, address }))).toEqual([
       { slug: "cabot-science-library", name: "Cabot Science Library", address: "1 Oxford Street, Cambridge, MA 02138" },
       {

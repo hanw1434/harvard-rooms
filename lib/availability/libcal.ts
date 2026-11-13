@@ -2,18 +2,18 @@
 // its own booking pages use, without logging in. Plain code with an injected fetch; index.ts caches each call.
 // Countway's separate LibCal site is #12.
 
-import { toMinutes, toTime } from "../time";
+import { addDays, toMinutes, toTime } from "../time";
 import { request, slugOf } from "./library-feed";
-import { addDays, newYorkNow, type Rooms, type Slot, type SourceRoom } from "./service";
+import { newYorkNow, type Rooms, type Slot, type SourceRoom } from "./service";
 
 const BASE = "https://libcal.library.harvard.edu";
 
 /** A LibCal location: its id, and the slug of its name (the same as the library feed's for the same name). */
-export type LibCalLocation = { lid: number; slug: string };
+type LibCalLocation = { lid: number; slug: string };
 /** A room as LibCal lists it; its slots and booking link depend on the date. */
-export type LibCalRoom = Omit<SourceRoom, "slots" | "bookingUrl">;
+type LibCalRoom = Omit<SourceRoom, "slots" | "bookingUrl">;
 /** A location's slots on a date by room id, and when they were fetched (ISO instant). */
-export type LibCalAvailability = { slots: Record<string, Slot[]>; fetchedAt: string };
+type LibCalAvailability = { slots: Record<string, Slot[]>; fetchedAt: string };
 
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
@@ -48,7 +48,8 @@ function parseRooms(html: string): LibCalRoom[] {
       const [, id, name] = /<a href="\/space\/(\d+)"\s*>([\s\S]*?)<\/a>/.exec(result) ?? [];
       const capacity = Number(/fa-user"[^>]*><\/i>\s*(\d+)/.exec(result)?.[1]);
       if (!id || !capacity) throw new Error("Unreadable room in LibCal's search results");
-      // "Study Rooms | Tozzer Study Rooms": the category, then the zone when there is one.
+      // "Study Rooms | Tozzer Study Rooms": the category, then the zone when there is one. LibCal has no floors;
+      // a zone is an area, only once a floor ("Second Floor" at Harvard-Yenching).
       const type = plain(/class="s-lc-booking-group">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "").split(" | ")[0];
       const photo = /<img[^>]*src="([^"]+)"/.exec(result)?.[1];
       return {
@@ -113,8 +114,16 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
         headers: { Referer: `${BASE}/reserve` }, // LibCal answers "Invalid Referrer." without one of its pages
         // What LibCal's own pages send; gid 0 and eid -1 are every room in the location.
         body: new URLSearchParams({
-          ...{ lid: String(lid), gid: "0", eid: "-1", seat: "0", seatId: "0", zone: "0" },
-          ...{ start: date, end: addDays(date, 1), pageIndex: "0", pageSize: "18" },
+          lid: String(lid),
+          gid: "0",
+          eid: "-1",
+          seat: "0",
+          seatId: "0",
+          zone: "0",
+          start: date,
+          end: addDays(date, 1),
+          pageIndex: "0",
+          pageSize: "18",
         }),
       });
       return { slots: parseGrid(await response.json(), date), fetchedAt: new Date().toISOString() };
@@ -142,13 +151,16 @@ export function libcalRooms(libcal: LibCal): Rooms {
         return {
           rooms: rooms.map((room) => ({
             ...room,
-            bookingUrl: `${BASE}/space/${room.id}?date=${date}`, // the room's LibCal page opens on the date
+            // The room's LibCal page, its grid opened on the date (checked: ?date=2026-11-20 shows 20 November).
+            bookingUrl: `${BASE}/space/${room.id}?date=${date}`,
             slots: slots[room.id] ?? [],
           })),
           fetchedAt,
         };
       } catch (error) {
-        // One library's failure shows it with no rooms rather than breaking the page (#14 keeps the last good data).
+        // One library's failure shows it with no rooms rather than breaking the page.
+        // shortcut: a failure isn't cached, so each page view asks LibCal again, and "fetched" reads as now; #14
+        // keeps the last good data and backs off.
         console.error(`Couldn't get ${slug}'s rooms on ${date} from LibCal; showing none.`, error);
         return { rooms: [], fetchedAt: new Date().toISOString() };
       }
@@ -156,7 +168,8 @@ export function libcalRooms(libcal: LibCal): Rooms {
 
     async bookingWindowDays() {
       try {
-        // LibCal sets the window per location; the first location's (Cabot's) stands for all.
+        // shortcut: LibCal sets the window per location, and the first location's (Cabot's) stands for all; ask
+        // each location if their windows turn out to differ.
         const [first] = await libcal.locations();
         return await libcal.bookingWindowDays(first.lid);
       } catch (error) {

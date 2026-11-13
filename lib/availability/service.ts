@@ -3,7 +3,7 @@
 // computed here.
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
-import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
+import { addDays, formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
 
 /** Opening hours on one date. A close at midnight is "24:00". */
 // shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if a library opens past midnight.
@@ -107,12 +107,6 @@ export function newYorkNow(now: Date): { date: string; from: string } {
       .map((part) => [part.type, part.value]),
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, from: `${parts.hour}:${parts.minute}` };
-}
-
-export function addDays(date: string, days: number): string {
-  const day = new Date(`${date}T00:00:00Z`);
-  day.setUTCDate(day.getUTCDate() + days);
-  return day.toISOString().slice(0, 10);
 }
 
 /** Minutes in the longest run of back-to-back free slots, counting a run that has already begun from the from-time. */

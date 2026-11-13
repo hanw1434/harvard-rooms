@@ -36,7 +36,7 @@ function feedFetch(answers: Partial<Record<keyof typeof recorded, string | numbe
   };
 }
 
-/** Five of the feed's libraries, standing in for the ones LibCal has rooms in (see libcal.test.ts). */
+/** A stand-in for LibCal's say on which libraries have rooms (the real one is tested in libcal.test.ts). */
 const onLibCal = async (slug: string) =>
   ["cabot-science-library", "harvard-yenching-library", "loeb-music-library", "tozzer-library", "widener-library"].includes(
     slug,
@@ -53,7 +53,7 @@ async function listAt(fetchFn: typeof fetch, instant: string) {
 }
 
 describe("library feed: which libraries", () => {
-  it("lists the feed's libraries that have rooms on LibCal, with their slugs, places and addresses", async () => {
+  it("lists the feed's libraries that LibCal says have rooms, with their slugs, places and addresses", async () => {
     const { libraries } = await listAt(feedFetch(), "2026-11-13T14:37:00-05:00");
 
     expect(libraries.map(({ slug, name, lat, lng, address }) => ({ slug, name, lat, lng, address }))).toEqual([
