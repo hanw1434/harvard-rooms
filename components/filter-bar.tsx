@@ -25,18 +25,22 @@ export function FilterBar({
   // The inputs show the page's filters, and what is being typed until it is valid and the page catches up.
   const page = { date, from: slotOf(from), size: String(size) };
   const [values, setValues] = useState(page);
-  const [shown, setShown] = useState(page);
-  if (FILTERS.some((key) => page[key] !== shown[key])) {
-    setShown(page);
+  const [lastPage, setLastPage] = useState(page);
+  if (FILTERS.some((key) => page[key] !== lastPage[key])) {
+    setLastPage(page);
     setValues(page);
   }
 
   function change(event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) {
-    const { name, value } = event.currentTarget;
-    setValues({ ...values, [name]: value });
-    if (!event.currentTarget.checkValidity()) return; // e.g. a year still being typed
+    const input = event.currentTarget;
+    setValues((values) => ({ ...values, [input.name]: input.value }));
+    if (!input.checkValidity()) return; // e.g. a year still being typed
+    // The URL plus this change and any earlier one still on its way to the URL, so quick changes don't undo each other.
     const params = new URLSearchParams(searchParams);
-    params.set(name, value);
+    for (const key of FILTERS) {
+      const field = input.form!.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement;
+      if (field === input || (field.value !== page[key] && field.checkValidity())) params.set(key, field.value);
+    }
     router.replace(`${pathname}?${params}`, { scroll: false });
   }
 

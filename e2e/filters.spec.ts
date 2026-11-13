@@ -79,6 +79,24 @@ test("changing a filter keeps the page's other parameters", async ({ page }) => 
   await expect(page).toHaveURL(`/library/lamont?other=kept&size=2&date=${date}&from=13%3A00`);
 });
 
+test("quick changes in a row all apply, even while the page is still catching up", async ({ page }) => {
+  await page.goto("/library/lamont?other=kept");
+  // Slow the page's data down, as a slow source would.
+  await page.route("**/library/lamont?*", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await route.continue();
+  });
+
+  await filters(page).getByLabel("Group size").selectOption("4");
+  await filters(page).getByLabel("From").fill("13:00");
+
+  await expect.poll(() => new URL(page.url()).search, { timeout: 10_000 }).toMatch(/size=4/);
+  const search = new URL(page.url()).searchParams;
+  expect([search.get("other"), search.get("size"), search.get("from")]).toEqual(["kept", "4", "13:00"]);
+  await expect(filters(page).getByLabel("Group size")).toHaveValue("4");
+  await expect(filters(page).getByLabel("From")).toHaveValue("13:00");
+});
+
 test("invalid filters fall back to today, now and a group of one", async ({ page }) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
