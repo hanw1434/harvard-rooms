@@ -1,9 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Keep browser tests off OpenStreetMap's tile servers; the map works without its tiles.
 test.beforeEach(({ page }) => page.route("https://tile.openstreetmap.org/**", (route) => route.abort()));
 
-const libraryList = (page: import("@playwright/test").Page) => page.getByRole("list", { name: "Libraries" });
+const libraryList = (page: Page) => page.getByRole("list", { name: "Libraries" });
+const map = (page: Page) => page.getByRole("region", { name: "Map of libraries" });
+/** A pin's drawn width, which grows when it is highlighted. */
+const pinWidth = async (pin: Locator) => (await pin.locator("span").boundingBox())!.width;
 
 test("home lists the libraries next to a map of them", async ({ page }) => {
   await page.goto("/");
@@ -13,9 +16,8 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
   await expect(rows.filter({ hasText: "Cabot Science Library" })).toHaveText(/rooms? free now · |Closed/);
   await expect(rows.filter({ hasText: "Closed" }).first()).toBeVisible(); // the fake data always has one closed
 
-  const map = page.getByRole("region", { name: "Map of libraries" });
-  await expect(map.locator(".map-pin")).toHaveCount(8);
-  await expect(map).toContainText("© OpenStreetMap contributors");
+  await expect(map(page).getByTitle(/Library$/)).toHaveCount(8); // a pin per library, named on hover
+  await expect(map(page)).toContainText("© OpenStreetMap contributors");
 });
 
 test("clicking a library in the list opens its page", async ({ page }) => {
@@ -29,11 +31,11 @@ test("clicking a library in the list opens its page", async ({ page }) => {
 
 test("focusing a library highlights its pin, and Enter opens it", async ({ page }) => {
   await page.goto("/");
-  const pin = page.getByTitle("Tozzer Library");
-  await expect(pin).not.toHaveClass(/is-active/);
+  const pin = map(page).getByTitle("Tozzer Library");
+  const normalWidth = await pinWidth(pin);
 
   await libraryList(page).getByRole("link", { name: /Tozzer Library/ }).focus();
-  await expect(pin).toHaveClass(/is-active/);
+  await expect.poll(() => pinWidth(pin)).toBeGreaterThan(normalWidth);
 
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL("/library/tozzer");
@@ -41,10 +43,11 @@ test("focusing a library highlights its pin, and Enter opens it", async ({ page 
 
 test("hovering a library highlights its pin, and clicking a pin opens its library", async ({ page }) => {
   await page.goto("/");
-  const pin = page.getByTitle("Houghton Library");
+  const pin = map(page).getByTitle("Houghton Library");
+  const normalWidth = await pinWidth(pin);
 
   await libraryList(page).getByRole("link", { name: /Houghton Library/ }).hover();
-  await expect(pin).toHaveClass(/is-active/);
+  await expect.poll(() => pinWidth(pin)).toBeGreaterThan(normalWidth);
 
   await pin.click();
   await expect(page).toHaveURL("/library/houghton");
@@ -54,10 +57,10 @@ test("on a phone the map takes the top of the screen and the list follows", asyn
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/");
 
-  const map = (await page.getByRole("region", { name: "Map of libraries" }).boundingBox())!;
-  const list = (await libraryList(page).boundingBox())!;
-  expect(map.height).toBeCloseTo(812 * 0.4, -1);
-  expect(list.y).toBeGreaterThan(map.y + map.height);
+  const mapBox = (await map(page).boundingBox())!;
+  const listBox = (await libraryList(page).boundingBox())!;
+  expect(mapBox.height).toBeCloseTo(812 * 0.4, -1);
+  expect(listBox.y).toBeGreaterThan(mapBox.y + mapBox.height);
 });
 
 test("an unknown library is not found", async ({ page }) => {

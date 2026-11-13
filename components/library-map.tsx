@@ -43,7 +43,7 @@ export default function LibraryMap({ libraries, active }: { libraries: LibrarySu
       marker.getElement()?.classList.toggle("is-active", slug === active);
       marker.setZIndexOffset(slug === active ? 1000 : 0);
     }
-  }, [active]);
+  }, [active, libraries]); // libraries too: the pins are rebuilt when they change
 
-  return <div ref={container} className="library-map size-full" />;
+  return <div ref={container} className="size-full" />;
 }

@@ -110,6 +110,16 @@ describe("list libraries: hours", () => {
     expect(libraries[0]).toMatchObject({ open: false, hours: "Closed · opens Monday 9 AM" });
   });
 
+  it("says next week's weekday when a library next opens on the same weekday a week later", async () => {
+    // Closed from Friday 13 to Thursday 19 November 2026; open again Friday 20.
+    const closed = Object.fromEntries([13, 14, 15, 16, 17, 18, 19].map((day) => [`2026-11-${day}`, null]));
+    const source = stubSource([{ slug: "houghton", hours: closed }]);
+
+    const { libraries } = await listAt(source, "2026-11-13T11:00:00-05:00");
+
+    expect(libraries[0]).toMatchObject({ open: false, hours: "Closed · opens next Friday 9 AM" });
+  });
+
   it("says only closed when a library doesn't open in the next week", async () => {
     const closedAllWeek = Object.fromEntries(
       ["13", "14", "15", "16", "17", "18", "19", "20"].map((day) => [`2026-11-${day}`, null]),

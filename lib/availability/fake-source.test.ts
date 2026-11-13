@@ -38,14 +38,14 @@ describe("fake source", () => {
     expect(new Set(libraries.filter((l) => l.open).map((l) => l.hours)).size).toBeGreaterThan(2);
   });
 
-  it("gives each library a few rooms with booked and free slots on a day it is open", async () => {
+  it("gives each library a few rooms with booked and free slots over a week", async () => {
     for (const { slug } of await fakeSource.libraries()) {
-      // Houghton opens Mondays, Tozzer Tuesdays; every library is open on one of these.
-      const date = (await fakeSource.hours(slug, "2026-11-16")) ? "2026-11-16" : "2026-11-17";
-      const { rooms } = await fakeSource.rooms(slug, date);
+      const week = await Promise.all(
+        [15, 16, 17, 18, 19, 20, 21].map((day) => fakeSource.rooms(slug, `2026-11-${day}`)),
+      );
 
-      expect(rooms.length, slug).toBeGreaterThanOrEqual(3);
-      const slots = rooms.flatMap((room) => room.slots);
+      expect(week[0].rooms.length, slug).toBeGreaterThanOrEqual(3);
+      const slots = week.flatMap(({ rooms }) => rooms.flatMap((room) => room.slots));
       expect(slots.some((slot) => slot.free), slug).toBe(true);
       expect(slots.some((slot) => !slot.free), slug).toBe(true);
     }

@@ -3,6 +3,7 @@
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
 /** Opening hours on one date. A close at midnight is "24:00". */
+// shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
 export type Hours = { open: string; close: string };
 
 export type SourceLibrary = { slug: string; name: string; lat: number; lng: number };
@@ -91,7 +92,8 @@ export function createAvailabilityService(source: Source) {
       const hours = await source.hours(slug, day);
       if (!hours) continue;
       const weekday = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-      return `Closed · opens ${days === 1 ? "tomorrow" : weekday} ${formatTime(hours.open)}`;
+      const when = days === 1 ? "tomorrow" : days === 7 ? `next ${weekday}` : weekday;
+      return `Closed · opens ${when} ${formatTime(hours.open)}`;
     }
     return "Closed";
   }

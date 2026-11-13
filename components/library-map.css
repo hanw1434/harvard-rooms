@@ -40,7 +40,7 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
   transition: transform 150ms;
 }
-/* The pin for the hovered or focused list row: larger, with a crimson halo. */
+/* The pin for the hovered or focused list row: larger, with an accent halo. */
 .map-pin.is-active span {
   transform: scale(1.6);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
