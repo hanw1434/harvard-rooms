@@ -54,6 +54,7 @@ test("filters that match nothing say so, and Clear filters brings the rooms back
 
 test("free-now and minimum free time filters keep only rooms that pass", async ({ page }) => {
   await page.goto("/library/lamont");
+  await expect(count(page)).toHaveText("5 rooms"); // the rooms stream in after the page loads
   const all = await roomBlocks(page).count();
 
   await toolbar(page).getByLabel("Free now").check();
