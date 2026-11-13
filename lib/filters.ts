@@ -1,6 +1,7 @@
 // The filters in a page's address: ?date=YYYY-MM-DD&from=HH:MM&size=N. Safe on the server and in the browser.
 
-type Query = Record<string, string | string[] | undefined>;
+/** A page's query, as Next.js gives it. */
+export type Query = Record<string, string | string[] | undefined>;
 
 /** The query parameters the filters own; any others belong to someone else and are kept as they are. */
 export const FILTERS = ["date", "from", "size"] as const;

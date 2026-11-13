@@ -5,9 +5,11 @@ import { Suspense } from "react";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { RoomGrid } from "@/components/room-grid";
+import { SortFilterBar } from "@/components/sort-filter-bar";
 import { TodayStripKey } from "@/components/today-strip";
 import { availability, newYorkNow } from "@/lib/availability";
 import { parseFilters } from "@/lib/filters";
+import { parseSortFilter, sortAndFilter } from "@/lib/sort-filter";
 
 export default function LibraryPage({ params, searchParams }: PageProps<"/library/[slug]">) {
   return (
@@ -17,13 +19,19 @@ export default function LibraryPage({ params, searchParams }: PageProps<"/librar
   );
 }
 
+const roomCount = (n: number) => `${n} ${n === 1 ? "room" : "rooms"}`;
+
 async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const { slug } = await params;
   await connection(); // availability is for this moment, so render per request
   const now = newYorkNow(new Date());
   const dates = await availability.bookableDates(now.date);
-  const filters = parseFilters(await searchParams, now, dates);
+  const query = await searchParams;
+  const filters = parseFilters(query, now, dates);
   const { library, rooms } = (await availability.listRooms(slug, filters)) ?? notFound();
+  const sortFilter = parseSortFilter(query, rooms);
+  const shown = sortAndFilter(rooms, sortFilter);
+  const when = freeWhen(filters, now);
 
   return (
     <>
@@ -36,10 +44,28 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
       <div className="mt-6">
         <FilterBar {...filters} dates={dates} />
       </div>
-      <div className="mt-8 mb-4">
+      <div className="mt-4">
+        <SortFilterBar {...sortFilter} when={when} />
+      </div>
+      <div className="mt-8 mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p role="status" className="font-semibold">
+          {sortFilter.filtered ? `${shown.length} of ${roomCount(rooms.length)}` : roomCount(shown.length)}
+        </p>
         <TodayStripKey />
       </div>
-      <RoomGrid rooms={rooms} date={filters.date} when={freeWhen(filters, now)} />
+      {shown.length || !sortFilter.filtered ? (
+        <RoomGrid rooms={shown} date={filters.date} when={when} />
+      ) : (
+        <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
+          <p className="font-semibold">No rooms match these filters</p>
+          <Link
+            href={`/library/${slug}${sortFilter.clearSearch}`}
+            className="mt-2 inline-block font-semibold text-accent underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Clear filters
+          </Link>
+        </div>
+      )}
     </>
   );
 }
