@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toTime } from "@/lib/time";
-import { freeTimeLabel } from "./today-strip";
+import { freeRanges, freeTimeLabel } from "./today-strip";
 
 /** 15-minute slots from one hour up to another, all free or all booked. */
 function slotsBetween(from: number, to: number, free: boolean) {
@@ -30,5 +30,17 @@ describe("today strip: text alternative", () => {
     const slots = [...slotsBetween(9, 10, true), ...slotsBetween(10.5, 11, true)]; // no 10–10:30 slots
 
     expect(freeTimeLabel(slots)).toBe("Free 9–10 AM, 10:30–11 AM");
+  });
+});
+
+describe("free time ranges, as the room panel lists them", () => {
+  it("lists each free range on its own", () => {
+    const slots = [...slotsBetween(9, 11, true), ...slotsBetween(11, 13, false), ...slotsBetween(13, 17, true)];
+
+    expect(freeRanges(slots)).toEqual(["9–11 AM", "1–5 PM"]);
+  });
+
+  it("lists none when the room is fully booked", () => {
+    expect(freeRanges(slotsBetween(9, 17, false))).toEqual([]);
   });
 });
