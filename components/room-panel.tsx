@@ -8,7 +8,7 @@ import { availabilityLabel } from "./availability-label";
 import { withRoom } from "./room-url";
 import { freeRanges } from "./today-strip";
 
-const linkId = (room: string) => `room-${room}`;
+const linkId = (roomId: string) => `room-${roomId}`;
 
 /**
  * A room's name as a link that opens its panel. Its ::after covers the nearest `relative` ancestor,
@@ -38,6 +38,7 @@ export function RoomLink({ id, children }: { id: string; children: React.ReactNo
 export function RoomPanel({ rooms, date }: { rooms: Room[]; date: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opened = useRef<string>(null); // whose link gets focus back on close
+  const pressedBackdrop = useRef(false);
   const pathname = usePathname();
   const params = useSearchParams();
   const room = rooms.find(({ id }) => id === params.get("room"));
@@ -49,7 +50,7 @@ export function RoomPanel({ rooms, date }: { rooms: Room[]; date: string }) {
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [roomId]);
 
-  // Esc, the close button, the backdrop, or Back.
+  // Esc, the close button, the backdrop, or Back. Replacing (as #6 decided) leaves the page's URL in history twice.
   function handleClose() {
     if (params.has("room")) history.replaceState(null, "", withRoom(pathname, params, null));
     if (opened.current) document.getElementById(linkId(opened.current))?.focus();
@@ -60,8 +61,10 @@ export function RoomPanel({ rooms, date }: { rooms: Room[]; date: string }) {
       ref={dialog}
       aria-labelledby="room-panel-name"
       onClose={handleClose}
-      // Content fills the dialog, so a click on the dialog itself is a click on the backdrop.
-      onClick={(event) => event.target === event.currentTarget && event.currentTarget.close()}
+      // Content fills the dialog, so the dialog itself is the backdrop. A click must also start there,
+      // so dragging out of the panel (selecting text) doesn't close it.
+      onPointerDown={(event) => (pressedBackdrop.current = event.target === event.currentTarget)}
+      onClick={(event) => pressedBackdrop.current && event.target === event.currentTarget && event.currentTarget.close()}
       className="ml-auto h-dvh max-h-none w-full max-w-none border-border bg-background text-foreground backdrop:bg-black/40 sm:w-[420px] sm:border-l"
     >
       {room && <RoomDetails room={room} date={date} onClose={() => dialog.current?.close()} />}

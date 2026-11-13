@@ -20,13 +20,19 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
   await expect(map(page)).toContainText("© OpenStreetMap contributors");
 });
 
-test("clicking a library in the list opens its page", async ({ page }) => {
+test("clicking a library in the list opens its page, where a room can be opened to book it", async ({ page }) => {
   await page.goto("/");
 
   await libraryList(page).getByRole("link", { name: /Lamont Library/ }).click();
 
   await expect(page).toHaveURL("/library/lamont");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lamont Library");
+
+  await page.getByRole("list", { name: "Rooms" }).getByRole("listitem").first().click();
+  await expect(page.getByRole("dialog").getByRole("link", { name: /^Book a room/ })).toHaveAttribute(
+    "href",
+    "https://libcal.library.harvard.edu/reserve",
+  );
 });
 
 test("focusing a library highlights its pin, and Enter opens it", async ({ page }) => {

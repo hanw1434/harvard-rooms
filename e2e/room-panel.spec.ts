@@ -64,6 +64,13 @@ test("the close button and the backdrop close the panel", async ({ page }) => {
 
   await link.click();
   await expect(panel).toBeVisible();
+  const { x, y } = (await panel.getByRole("heading", { level: 2 }).boundingBox())!;
+  await page.mouse.move(x + 5, y + 5); // a drag from the panel out over the backdrop, as when selecting text
+  await page.mouse.down();
+  await page.mouse.move(10, 10);
+  await page.mouse.up();
+  await expect(panel).toBeVisible();
+
   await page.mouse.click(10, 10); // on the backdrop, left of the panel
   await expect(panel).toBeHidden();
   await expect(page).toHaveURL("/library/lamont");
