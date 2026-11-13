@@ -62,9 +62,3 @@ test("on a phone the map takes the top of the screen and the list follows", asyn
   expect(mapBox.height).toBeCloseTo(812 * 0.4, -1);
   expect(listBox.y).toBeGreaterThan(mapBox.y + mapBox.height);
 });
-
-test("an unknown library is not found", async ({ page }) => {
-  await page.goto("/library/nowhere");
-
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
-});

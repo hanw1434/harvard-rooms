@@ -45,6 +45,15 @@ describe("fake source", () => {
       );
 
       expect(week[0].rooms.length, slug).toBeGreaterThanOrEqual(3);
+      for (const room of week[0].rooms) {
+        expect(room, room.id).toMatchObject({
+          floor: expect.stringMatching(/^Floor \d$/),
+          type: expect.stringMatching(/^(Group study|Seminar room|Media studio|Carrel)$/),
+          photoUrl: "/fake-room.svg",
+          amenities: expect.arrayContaining([expect.any(String)]),
+          bookingUrl: "https://libcal.library.harvard.edu/reserve",
+        });
+      }
       const slots = week.flatMap(({ rooms }) => rooms.flatMap((room) => room.slots));
       expect(slots.some((slot) => slot.free), slug).toBe(true);
       expect(slots.some((slot) => !slot.free), slug).toBe(true);

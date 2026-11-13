@@ -2,18 +2,30 @@
 // (fake or live LibCal, picked in siteConfig) that supplies raw facts; everything derived is computed here.
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
+import { formatTime, slotRuns, toMinutes, weekday } from "../time";
+
 /** Opening hours on one date. A close at midnight is "24:00". */
 // shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
 export type Hours = { open: string; close: string };
 
 export type SourceLibrary = { slug: string; name: string; lat: number; lng: number };
 
+export type Slot = { start: string; free: boolean };
+
 export type SourceRoom = {
   id: string;
   name: string;
   capacity: number;
+  /** Where the room is, as the library names it: "Floor 2", "Lower level". */
+  floor?: string;
+  /** The kind of room: "Group study", "Media studio", "Carrel", "Seminar room". */
+  type?: string;
+  photoUrl?: string;
+  amenities?: string[];
+  /** The room's LibCal booking page. */
+  bookingUrl: string;
   /** The room's bookable 15-minute slots that day, by start time. */
-  slots: { start: string; free: boolean }[];
+  slots: Slot[];
 };
 
 /** Raw facts about libraries and rooms. A live LibCal source must implement the same interface. */
@@ -43,6 +55,25 @@ export type LibraryList = {
   fetchedAt: string;
 };
 
+export type Room = SourceRoom & {
+  /** The school whose affiliates alone may book it ("Divinity affiliates"); null when any student can. */
+  eligibility: string | null;
+  /** Free at the from-time. */
+  freeNow: boolean;
+  /** The first free slot at or after the from-time, up to the end of the next open day; null when there is none. */
+  nextAvailable: { date: string; time: string } | null;
+  /** Minutes in the longest run of free slots on the date from the from-time on (a run already under way counts from it). */
+  longestFree: number;
+};
+
+export type RoomList = {
+  library: LibrarySummary;
+  /** Rooms that fit the group, with their slots within the date's opening hours; free now first, then soonest free. */
+  rooms: Room[];
+  /** When the rooms' availability was fetched (ISO instant): the older fetch if the next open day was looked at too. */
+  fetchedAt: string;
+};
+
 const TIME_ZONE = "America/New_York";
 
 /** The date and time it is in America/New_York at an instant, e.g. the current time. */
@@ -69,57 +100,125 @@ function slotOf(time: string): string {
   return `${time.slice(0, 3)}${String(minutes - (minutes % 15)).padStart(2, "0")}`;
 }
 
-/** "09:00" → "9 AM", "17:45" → "5:45 PM", "24:00" → "midnight". */
-function formatTime(time: string): string {
-  if (time === "24:00") return "midnight";
-  const hour = Number(time.slice(0, 2));
-  const minutes = time.slice(3) === "00" ? "" : time.slice(2);
-  return `${hour % 12 || 12}${minutes} ${hour < 12 ? "AM" : "PM"}`;
-}
-
 function addDays(date: string, days: number): string {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
   return day.toISOString().slice(0, 10);
 }
 
+/** Minutes in the longest run of back-to-back free slots, counting a run that has already begun from the from-time. */
+function longestFree(slots: Slot[], from: string): number {
+  const lengths = slotRuns(slots)
+    .filter((run) => run.free)
+    .map((run) => toMinutes(run.end) - Math.max(toMinutes(run.start), toMinutes(from)));
+  return Math.max(0, ...lengths);
+}
+
+/** Rooms free now first, then by next available (none last), then by name. */
+function soonestFree(a: Room, b: Room): number {
+  const when = (room: Room) => (room.nextAvailable ? `${room.nextAvailable.date} ${room.nextAvailable.time}` : "~"); // "~" sorts after digits
+  return (
+    Number(b.freeNow) - Number(a.freeNow) ||
+    (when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0) ||
+    a.name.localeCompare(b.name)
+  );
+}
+
+/** The slots that start while the library is open; none when it is closed all day. */
+const withinHours = (slots: Slot[], hours: Hours | null) =>
+  slots.filter((slot) => hours && hours.open <= slot.start && slot.start < hours.close);
+
 export function createAvailabilityService(source: Source) {
-  /** For a library closed at the from-time: "Closed · opens 9 AM", "… opens tomorrow 9 AM", "… opens Monday 9 AM". */
-  async function closedLabel(slug: string, date: string, from: string, today: Hours | null): Promise<string> {
-    if (today && from < today.open) return `Closed · opens ${formatTime(today.open)}`;
+  /** The first day after a date that the library is open, within a week. */
+  async function nextOpenDay(slug: string, date: string) {
     for (let days = 1; days <= 7; days++) {
       const day = addDays(date, days);
       const hours = await source.hours(slug, day);
-      if (!hours) continue;
-      const weekday = new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-      const when = days === 1 ? "tomorrow" : days === 7 ? `next ${weekday}` : weekday;
-      return `Closed · opens ${when} ${formatTime(hours.open)}`;
+      if (hours) return { date: day, days, hours };
     }
-    return "Closed";
+    return null;
+  }
+
+  /** For a library closed at the from-time: "Closed · opens 9 AM", "… opens tomorrow 9 AM", "… opens Monday 9 AM". */
+  async function closedLabel(slug: string, date: string, from: string, today: Hours | null): Promise<string> {
+    if (today && from < today.open) return `Closed · opens ${formatTime(today.open)}`;
+    const next = await nextOpenDay(slug, date);
+    if (!next) return "Closed";
+    const when = next.days === 1 ? "tomorrow" : `${next.days === 7 ? "next " : ""}${weekday(next.date, "long")}`;
+    return `Closed · opens ${when} ${formatTime(next.hours.open)}`;
+  }
+
+  /** A library at the from-time, and its rooms that fit the group, with slots within opening hours. */
+  async function summarize(library: SourceLibrary, { date, from, size }: LibraryQuery) {
+    const fromSlot = slotOf(from);
+    const [hours, { rooms, fetchedAt }] = await Promise.all([
+      source.hours(library.slug, date),
+      source.rooms(library.slug, date),
+    ]);
+    const open = !!hours && hours.open <= from && from < hours.close;
+    const fitting = rooms
+      .filter((room) => room.capacity >= size)
+      .map((room) => {
+        const slots = withinHours(room.slots, hours);
+        return { ...room, slots, freeNow: open && slots.some((s) => s.start === fromSlot && s.free) };
+      });
+    const freeNow = fitting.filter((room) => room.freeNow).length;
+    const label = open
+      ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
+      : await closedLabel(library.slug, date, from, hours);
+    return { summary: { ...library, open, hours: label, freeNow }, rooms: fitting, fetchedAt };
   }
 
   return {
-    async listLibraries({ date, from, size }: LibraryQuery): Promise<LibraryList> {
-      const slot = slotOf(from);
-      const results = await Promise.all(
-        (await source.libraries()).map(async (library) => {
-          const [hours, { rooms, fetchedAt }] = await Promise.all([
-            source.hours(library.slug, date),
-            source.rooms(library.slug, date),
-          ]);
-          const open = !!hours && hours.open <= from && from < hours.close;
-          const freeNow = open
-            ? rooms.filter((room) => room.capacity >= size && room.slots.some((s) => s.start === slot && s.free)).length
-            : 0;
-          const label = open
-            ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
-            : await closedLabel(library.slug, date, from, hours);
-          return { summary: { ...library, open, hours: label, freeNow }, fetchedAt };
-        }),
-      );
+    async listLibraries(query: LibraryQuery): Promise<LibraryList> {
+      const results = await Promise.all((await source.libraries()).map((library) => summarize(library, query)));
       return {
         libraries: results.map((result) => result.summary).sort((a, b) => a.name.localeCompare(b.name)),
         fetchedAt: results.map((result) => result.fetchedAt).sort()[0],
+      };
+    },
+
+    /** One library's rooms at the from-time, or null when there is no such library. */
+    async listRooms(slug: string, query: LibraryQuery): Promise<RoomList | null> {
+      const library = (await source.libraries()).find((l) => l.slug === slug);
+      if (!library) return null;
+      const { summary, rooms, fetchedAt } = await summarize(library, query);
+      const fromSlot = slotOf(query.from);
+
+      // The next open day and its rooms, fetched once and only if some room has nothing free on the date.
+      let nextDay: ReturnType<typeof fetchNextDay> | undefined;
+      async function fetchNextDay() {
+        const day = await nextOpenDay(slug, query.date);
+        return day && { ...day, ...(await source.rooms(slug, day.date)) };
+      }
+
+      async function nextAvailable(room: SourceRoom, later: Slot[]) {
+        const today = later.find((s) => s.free);
+        if (today) return { date: query.date, time: today.start };
+        const day = await (nextDay ??= fetchNextDay());
+        if (!day) return null;
+        const slots = day.rooms.find((r) => r.id === room.id)?.slots ?? [];
+        const free = withinHours(slots, day.hours).find((s) => s.free);
+        return free ? { date: day.date, time: free.start } : null;
+      }
+
+      const withAvailability = await Promise.all(
+        rooms.map(async (room) => {
+          const later = room.slots.filter((s) => s.start >= fromSlot);
+          return {
+            ...room,
+            eligibility: null, // #11 derives this from LibCal's room and category descriptions
+            nextAvailable: await nextAvailable(room, later),
+            longestFree: longestFree(later, query.from),
+          };
+        }),
+      );
+      // The data is as old as the older of the date's and, if it was needed, the next open day's.
+      const nextDayFetchedAt = (await nextDay)?.fetchedAt;
+      return {
+        library: summary,
+        rooms: withAvailability.sort(soonestFree),
+        fetchedAt: nextDayFetchedAt && nextDayFetchedAt < fetchedAt ? nextDayFetchedAt : fetchedAt,
       };
     },
   };

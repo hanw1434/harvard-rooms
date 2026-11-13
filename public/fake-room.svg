@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 260" role="img" aria-label="A study room with a table and chairs">
+  <rect width="400" height="260" fill="#e4dcd1"/>
+  <rect x="250" y="30" width="110" height="90" rx="4" fill="#faf7f2"/>
+  <rect x="0" y="190" width="400" height="70" fill="#d3c7b8"/>
+  <rect x="90" y="140" width="220" height="16" rx="3" fill="#8a6f5a"/>
+  <rect x="110" y="156" width="10" height="54" fill="#8a6f5a"/>
+  <rect x="280" y="156" width="10" height="54" fill="#8a6f5a"/>
+  <rect x="50" y="120" width="40" height="70" rx="6" fill="#a51c30"/>
+  <rect x="310" y="120" width="40" height="70" rx="6" fill="#a51c30"/>
+</svg>
