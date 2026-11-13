@@ -20,7 +20,7 @@ function stubSource(libraries: StubLibrary[]): Source {
   const find = (slug: string) => libraries.find((library) => library.slug === slug)!;
   return {
     libraries: async () =>
-      libraries.map(({ slug, name = slug }) => ({ slug, name, lat: 42.37, lng: -71.11 })),
+      libraries.map(({ slug, name = slug }) => ({ slug, name, lat: 42.37, lng: -71.11, address: "1 Oxford Street" })),
     hours: async (slug, date) => {
       const { hours = {} } = find(slug);
       return date in hours ? hours[date] : NINE_TO_TEN;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fakeSource } from "./fake-source";
+import { fakeRooms, fakeSource } from "./fake-source";
 import { createAvailabilityService, newYorkNow } from "./service";
 
 const service = createAvailabilityService(fakeSource);
@@ -58,6 +58,24 @@ describe("fake source", () => {
       expect(slots.some((slot) => slot.free), slug).toBe(true);
       expect(slots.some((slot) => !slot.free), slug).toBe(true);
     }
+  });
+
+  it("makes up 3 to 5 rooms, the same every time, for a library it doesn't list (live places, fake rooms)", async () => {
+    const slugs = ["cabot-science-library", "harvard-yenching-library", "loeb-music-library", "tozzer-library"];
+
+    for (const slug of slugs) {
+      const { rooms } = await fakeRooms.rooms(slug, "2026-11-13");
+
+      expect(rooms.length, slug).toBeGreaterThanOrEqual(3);
+      expect(rooms.length, slug).toBeLessThanOrEqual(5);
+      expect((await fakeRooms.rooms(slug, "2026-11-13")).rooms, slug).toEqual(rooms);
+      expect(new Set(rooms.map((room) => room.id)).size, slug).toBe(rooms.length);
+      const slots = rooms.flatMap((room) => room.slots);
+      expect(slots.some((slot) => slot.free), slug).toBe(true);
+      expect(slots.some((slot) => !slot.free), slug).toBe(true);
+    }
+    const counts = await Promise.all(slugs.map(async (slug) => (await fakeRooms.rooms(slug, "2026-11-13")).rooms.length));
+    expect(new Set(counts).size).toBeGreaterThan(1); // seeded by the slug, not all alike
   });
 
   it("gives the same answer every time for the same date and time", async () => {
