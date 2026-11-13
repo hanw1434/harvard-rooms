@@ -4,7 +4,7 @@ import { fakeSource } from "./fake-source";
 import { createAvailabilityService, type Source } from "./service";
 
 export { newYorkNow } from "./service";
-export type { LibrarySummary } from "./service";
+export type { LibrarySummary, Room } from "./service";
 
 const sources: Record<typeof siteConfig.dataSource, Source> = { fake: fakeSource };
 
