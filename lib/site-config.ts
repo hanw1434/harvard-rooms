@@ -4,10 +4,17 @@ export const siteConfig = {
   subtitle: "Harvard Library study rooms · unofficial",
   /**
    * Where the data comes from, set by the DATA_SOURCE environment variable: "live" (library places from Harvard
-   * Library's feed) or "fake". Defaults to live in production and fake otherwise; tests always use fake. Rooms
-   * stay fake in both until the live LibCal source (#9).
+   * Library's feed, rooms and availability from its LibCal site) or "fake". Defaults to live in production and fake
+   * otherwise; tests always use fake.
    */
   dataSource: process.env.DATA_SOURCE ?? (process.env.NODE_ENV === "production" ? "live" : "fake"),
   /** How long the server keeps the library feed (and its hours): a Next.js cacheLife profile, "days" is a day. */
   libraryFeedCacheLife: "days" as const,
+  /** How long the server keeps LibCal's locations, their rooms and the booking window. */
+  libcalRoomListCacheLife: "days" as const,
+  /**
+   * How long the server keeps one library's availability on one date, in seconds: LibCal is asked again after a
+   * minute (the asker gets the kept copy meanwhile) and a copy over 2 minutes old is never shown.
+   */
+  availabilityCacheLife: { stale: 60, revalidate: 60, expire: 120 },
 };

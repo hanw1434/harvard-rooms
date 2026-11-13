@@ -6,7 +6,7 @@
 import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
 
 /** Opening hours on one date. A close at midnight is "24:00". */
-// shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
+// shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if a library opens past midnight.
 export type Hours = { open: string; close: string };
 
 export type SourceLibrary = {
@@ -49,7 +49,7 @@ export interface Source {
 
 /** The part of a Source that says where libraries are and when they're open (fake, or the library feed). */
 export type Places = Pick<Source, "libraries" | "hours">;
-/** The part of a Source about rooms and their availability (fake until LibCal, #9). */
+/** The part of a Source about rooms and their availability (fake, or LibCal). */
 export type Rooms = Omit<Source, keyof Places>;
 
 export type LibraryQuery = { date: string; from: string; size: number };
@@ -109,7 +109,7 @@ export function newYorkNow(now: Date): { date: string; from: string } {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, from: `${parts.hour}:${parts.minute}` };
 }
 
-function addDays(date: string, days: number): string {
+export function addDays(date: string, days: number): string {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
   return day.toISOString().slice(0, 10);
