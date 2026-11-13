@@ -6,6 +6,7 @@ test("a library page shows each room as a block: name, floor, seats, when it is 
   await page.goto("/library/lamont"); // open every day, so every block has a strip
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lamont Library");
+  await expect(page.getByText("11 Quincy Street, Cambridge, MA 02138")).toBeVisible();
   await expect(page.getByRole("link", { name: "← All libraries" })).toHaveAttribute("href", "/");
   await expect(roomBlocks(page)).toHaveCount(5);
   for (const block of await roomBlocks(page).all()) {

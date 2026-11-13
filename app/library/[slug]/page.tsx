@@ -31,6 +31,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
         ← All libraries
       </Link>
       <h1 className="mt-2 text-3xl font-semibold">{library.name}</h1>
+      <p className="mt-1 text-sm text-muted">{library.address}</p>
       <p className="mt-2 text-muted">{library.hours}</p>
       <div className="mt-6">
         <FilterBar {...filters} dates={dates} />

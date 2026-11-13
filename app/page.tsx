@@ -19,13 +19,21 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   const now = newYorkNow(new Date());
   const dates = await availability.bookableDates(now.date);
   const filters = parseFilters(await searchParams, now, dates);
-  const { libraries } = await availability.listLibraries(filters);
+  // Fails only when the library feed has never loaded; the error is logged and the page says so.
+  const list = await availability.listLibraries(filters).catch((error) => {
+    console.error(error);
+    return null;
+  });
   return (
     <>
       <div className="mb-8">
         <FilterBar {...filters} dates={dates} />
       </div>
-      <LibraryBrowser libraries={libraries} search={filters.search} when={freeWhen(filters, now)} />
+      {list ? (
+        <LibraryBrowser libraries={list.libraries} search={filters.search} when={freeWhen(filters, now)} />
+      ) : (
+        <p className="text-muted">Library information is unavailable right now.</p>
+      )}
     </>
   );
 }
