@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toMinutes, toTime } from "../time";
 import { createAvailabilityService, newYorkNow, type Hours, type Source, type SourceRoom } from "./service";
 
 const NINE_TO_TEN: Hours = { open: "09:00", close: "22:00" };
@@ -11,7 +12,8 @@ type StubLibrary = {
   rooms?: SourceRoom[];
   /** Rooms by date, for dates whose rooms differ from `rooms`. */
   roomsOn?: Record<string, SourceRoom[]>;
-  fetchedAt?: string;
+  /** When the rooms were fetched: one time for every date, or a time by date. */
+  fetchedAt?: string | Record<string, string>;
 };
 
 function stubSource(libraries: StubLibrary[]): Source {
@@ -25,7 +27,7 @@ function stubSource(libraries: StubLibrary[]): Source {
     },
     rooms: async (slug, date) => {
       const { rooms = [], roomsOn = {}, fetchedAt = "2026-11-13T19:00:00.000Z" } = find(slug);
-      return { rooms: roomsOn[date] ?? rooms, fetchedAt };
+      return { rooms: roomsOn[date] ?? rooms, fetchedAt: typeof fetchedAt === "string" ? fetchedAt : fetchedAt[date] };
     },
   };
 }
@@ -38,11 +40,8 @@ function room(capacity: number, booked: string[] = [], name = `Room for ${capaci
 
 /** Slot start times from one time up to (not including) another: times("14:00", "15:00") → 14:00 … 14:45. */
 function times(from: string, to: string): string[] {
-  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
   const result = [];
-  for (let m = minutes(from); m < minutes(to); m += 15) {
-    result.push(`${String(m / 60 | 0).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`);
-  }
+  for (let m = toMinutes(from); m < toMinutes(to); m += 15) result.push(toTime(m));
   return result;
 }
 
@@ -234,6 +233,20 @@ describe("list rooms: the library and its rooms", () => {
     expect(list!.rooms[0].slots).toHaveLength(52); // 9 AM to 10 PM
   });
 
+  it("says when its data was fetched: the older of the date's and the next open day's", async () => {
+    const source = stubSource([
+      {
+        slug: "cabot",
+        rooms: [room(4, times("14:30", "22:00"))], // nothing left today, so tomorrow's rooms are fetched too
+        fetchedAt: { "2026-11-13": "2026-11-13T19:36:10.000Z", "2026-11-14": "2026-11-13T19:35:40.000Z" },
+      },
+    ]);
+
+    const list = await roomsAt(source, "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list!.fetchedAt).toBe("2026-11-13T19:35:40.000Z");
+  });
+
   it("is null for a library that doesn't exist", async () => {
     const source = stubSource([{ slug: "cabot" }]);
 
@@ -348,12 +361,12 @@ describe("list rooms: longest free stretch", () => {
     expect((await onlyRoomAt(source, "2026-11-13T14:37:00-05:00")).longestFree).toBe(45);
   });
 
-  it("ends at closing time", async () => {
+  it("counts from the from-time itself and ends at closing time", async () => {
     const source = stubSource([
       { slug: "cabot", hours: { "2026-11-13": { open: "09:00", close: "17:00" } }, rooms: [room(4)] },
     ]);
 
-    expect((await onlyRoomAt(source, "2026-11-13T14:37:00-05:00")).longestFree).toBe(150); // 2:30–5 PM
+    expect((await onlyRoomAt(source, "2026-11-13T14:37:00-05:00")).longestFree).toBe(143); // 2:37–5 PM
   });
 
   it("is 0 when the room is booked for the rest of the day", async () => {

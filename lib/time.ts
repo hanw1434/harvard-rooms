@@ -13,6 +13,18 @@ export function formatTime(time: string): string {
   return `${hour % 12 || 12}${minutes} ${hour < 12 ? "AM" : "PM"}`;
 }
 
+/** 15-minute slots merged into runs of back-to-back slots that are all free or all booked, each from start to end. */
+export function slotRuns(slots: { start: string; free: boolean }[]) {
+  const runs: { free: boolean; start: string; end: string }[] = [];
+  for (const slot of slots) {
+    const end = toTime(toMinutes(slot.start) + 15);
+    const last = runs.at(-1);
+    if (last && last.free === slot.free && last.end === slot.start) last.end = end;
+    else runs.push({ free: slot.free, start: slot.start, end });
+  }
+  return runs;
+}
+
 /** "2026-11-17" → "Tuesday" (long) or "Tue" (short). */
 export const weekday = (date: string, style: "long" | "short") =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: style, timeZone: "UTC" });

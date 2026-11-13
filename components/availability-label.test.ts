@@ -18,6 +18,12 @@ describe("availability label", () => {
     );
   });
 
+  it("says next week's weekday when that is a week away, so it doesn't read as today", () => {
+    expect(availabilityLabel({ freeNow: false, nextAvailable: { date: "2026-11-20", time: "09:00" } }, date)).toBe(
+      "Next available next Fri 9 AM",
+    );
+  });
+
   it("says so plainly when nothing is coming up", () => {
     expect(availabilityLabel({ freeNow: false, nextAvailable: null }, date)).toBe("No openings soon");
   });
