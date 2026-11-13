@@ -12,10 +12,17 @@ function range(start: string, end: string): string {
   return meridiem && from.endsWith(meridiem) ? `${from.slice(0, -meridiem.length)}–${to}` : `${from}–${to}`;
 }
 
+/** The day's free time as ranges: ["9–11 AM", "1–5 PM"]. */
+export function freeRanges(slots: Slot[]): string[] {
+  return slotRuns(slots)
+    .filter((run) => run.free)
+    .map((run) => range(run.start, run.end));
+}
+
 /** What the strip shows, for screen readers: "Free 9–11 AM, 1–5 PM" or "Fully booked". */
 export function freeTimeLabel(slots: Slot[]): string {
-  const free = slotRuns(slots).filter((run) => run.free);
-  return free.length ? `Free ${free.map((run) => range(run.start, run.end)).join(", ")}` : "Fully booked";
+  const free = freeRanges(slots);
+  return free.length ? `Free ${free.join(", ")}` : "Fully booked";
 }
 
 /** A room's day from opening to closing: free time solid, booked time hatched. */
