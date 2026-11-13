@@ -179,4 +179,8 @@ export const fakeSource: Source = {
     });
     return { rooms, fetchedAt: new Date().toISOString() };
   },
+
+  async bookingWindowDays() {
+    return 14;
+  },
 };

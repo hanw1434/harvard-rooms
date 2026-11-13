@@ -29,6 +29,7 @@ function stubSource(libraries: StubLibrary[]): Source {
       const { rooms = [], roomsOn = {}, fetchedAt = "2026-11-13T19:00:00.000Z" } = find(slug);
       return { rooms: roomsOn[date] ?? rooms, fetchedAt: typeof fetchedAt === "string" ? fetchedAt : fetchedAt[date] };
     },
+    bookingWindowDays: async () => 14,
   };
 }
 
@@ -422,5 +423,16 @@ describe("list rooms: which rooms, in what order", () => {
     const list = await roomsAt(source, "cabot", "2026-11-13T14:37:00-05:00", 4);
 
     expect(list!.rooms.map((r) => r.capacity)).toEqual([4, 6]);
+  });
+});
+
+describe("bookable dates", () => {
+  it("run from today to the end of the source's booking window", async () => {
+    const source = { ...stubSource([]), bookingWindowDays: async () => 3 };
+
+    expect(await createAvailabilityService(source).bookableDates("2026-11-30")).toEqual({
+      first: "2026-11-30",
+      last: "2026-12-03",
+    });
   });
 });

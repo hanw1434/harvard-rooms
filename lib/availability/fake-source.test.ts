@@ -67,4 +67,8 @@ describe("fake source", () => {
     expect(second.libraries).toEqual(first.libraries);
     expect(first.libraries.some((library) => library.freeNow > 0)).toBe(true);
   });
+
+  it("lets rooms be booked two weeks ahead", async () => {
+    expect(await service.bookableDates("2026-11-13")).toEqual({ first: "2026-11-13", last: "2026-11-27" });
+  });
 });
