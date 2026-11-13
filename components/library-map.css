@@ -1,0 +1,47 @@
+/* Imported after leaflet.css, so these win over Leaflet's defaults at equal specificity. */
+
+.leaflet-container {
+  background: var(--color-background);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+/* Muted tiles: low saturation in light mode, turned dark in dark mode. Only the tiles, never the pins. */
+.map-tiles {
+  filter: grayscale(0.85) contrast(0.95) brightness(1.03);
+}
+[data-theme="dark"] .map-tiles {
+  filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover,
+.leaflet-bar a:focus {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  border-color: var(--color-border);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--color-background) 85%, transparent);
+  color: var(--color-muted);
+}
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--color-foreground);
+}
+
+.map-pin span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 2px solid var(--color-background);
+  border-radius: 9999px;
+  background: var(--color-accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
+  transition: transform 150ms;
+}
+/* The pin for the hovered or focused list row: larger, with an accent halo. */
+.map-pin.is-active span {
+  transform: scale(1.6);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
+}
