@@ -21,7 +21,6 @@ test("theme follows the device setting before the app loads", async ({ page }) =
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   await page.emulateMedia({ colorScheme: "light" });
-  await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
 

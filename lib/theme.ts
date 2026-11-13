@@ -2,14 +2,24 @@ export type Theme = "light" | "dark";
 
 const STORAGE_KEY = "theme";
 
-// A valid stored choice wins, otherwise follow the device. Must stay self-contained: themeScript inlines its source.
-function resolveTheme(stored: string | null, prefersDark: boolean): Theme {
-  if (stored === "light" || stored === "dark") return stored;
-  return prefersDark ? "dark" : "light";
+// Sets data-theme on <html> from the stored choice, else the device setting, and re-applies when the
+// device setting changes. Must stay self-contained (no outside references): themeScript inlines its source.
+function initTheme(storageKey: string) {
+  const device = matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => {
+    let stored: string | null = null;
+    try {
+      stored = localStorage.getItem(storageKey);
+    } catch {} // blocked storage counts as no choice
+    document.documentElement.dataset.theme =
+      stored === "light" || stored === "dark" ? stored : device.matches ? "dark" : "light";
+  };
+  apply();
+  device.addEventListener("change", apply);
 }
 
-/** Runs in <head> before first paint, so the page never shows the wrong theme. Blocked storage counts as no choice. */
-export const themeScript = `(function(){var s=null;try{s=localStorage.getItem(${JSON.stringify(STORAGE_KEY)})}catch(e){}document.documentElement.dataset.theme=(${resolveTheme})(s,matchMedia("(prefers-color-scheme: dark)").matches)})()`;
+/** Runs in <head> before first paint, so the page never shows the wrong theme. */
+export const themeScript = `(${initTheme})(${JSON.stringify(STORAGE_KEY)})`;
 
 // Storage can be blocked by privacy settings or full; the toggle must still work.
 export function storeTheme(theme: Theme): void {

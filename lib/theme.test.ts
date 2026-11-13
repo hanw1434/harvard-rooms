@@ -1,11 +1,22 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { storeTheme, themeScript } from "./theme";
+import { storeTheme, themeScript, type Theme } from "./theme";
 
-/** Runs the pre-paint script as a browser would and returns the theme it puts on <html>. */
-function themeOnLoad({ prefersDark }: { prefersDark: boolean }) {
+/** Runs the pre-paint script as a browser would, with a controllable device colour setting. */
+function loadPage({ prefersDark }: { prefersDark: boolean }) {
   const html = { dataset: {} as Record<string, string> };
-  new Function("document", "matchMedia", themeScript)({ documentElement: html }, () => ({ matches: prefersDark }));
-  return html.dataset.theme;
+  const listeners: (() => void)[] = [];
+  const device = {
+    matches: prefersDark,
+    addEventListener: (_type: string, listener: () => void) => listeners.push(listener),
+  };
+  new Function("document", "matchMedia", themeScript)({ documentElement: html }, () => device);
+  return {
+    theme: () => html.dataset.theme,
+    setDeviceDark(dark: boolean) {
+      device.matches = dark;
+      listeners.forEach((listener) => listener());
+    },
+  };
 }
 
 function stubStorage() {
@@ -14,35 +25,48 @@ function stubStorage() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => data.set(key, value),
   });
-  return data;
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("theme on load", () => {
+describe("theme script", () => {
   it("follows the device setting when no choice is stored", () => {
     stubStorage();
 
-    expect(themeOnLoad({ prefersDark: false })).toBe("light");
-    expect(themeOnLoad({ prefersDark: true })).toBe("dark");
+    expect(loadPage({ prefersDark: false }).theme()).toBe("light");
+    expect(loadPage({ prefersDark: true }).theme()).toBe("dark");
+  });
+
+  it("keeps following the device setting while the page is open", () => {
+    stubStorage();
+    const page = loadPage({ prefersDark: false });
+
+    page.setDeviceDark(true);
+
+    expect(page.theme()).toBe("dark");
   });
 
   it("uses the stored choice over the device setting", () => {
     stubStorage();
 
     storeTheme("dark");
-    expect(themeOnLoad({ prefersDark: false })).toBe("dark");
+    expect(loadPage({ prefersDark: false }).theme()).toBe("dark");
 
     storeTheme("light");
-    expect(themeOnLoad({ prefersDark: true })).toBe("light");
+    const page = loadPage({ prefersDark: true });
+    expect(page.theme()).toBe("light");
+
+    page.setDeviceDark(true);
+    expect(page.theme()).toBe("light");
   });
 
   it("ignores a stored value that is not a theme", () => {
-    stubStorage().set("theme", "purple");
+    stubStorage();
+    storeTheme("purple" as Theme); // e.g. left behind by an older version
 
-    expect(themeOnLoad({ prefersDark: true })).toBe("dark");
+    expect(loadPage({ prefersDark: true }).theme()).toBe("dark");
   });
 
   it("falls back to the device setting when storage is blocked, without throwing", () => {
@@ -52,6 +76,6 @@ describe("theme on load", () => {
     vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked });
 
     expect(() => storeTheme("light")).not.toThrow();
-    expect(themeOnLoad({ prefersDark: true })).toBe("dark");
+    expect(loadPage({ prefersDark: true }).theme()).toBe("dark");
   });
 });
