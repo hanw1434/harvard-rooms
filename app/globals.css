@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* `dark:` follows the resolved theme on <html>, not the media query, so the toggle can override it. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Colour tokens: the light set is the default, the dark set overrides it. Contrast on background is WCAG AA or better. */
+@theme {
+  --color-background: #faf7f2;
+  --color-foreground: #1f1a17; /* 16.1:1 */
+  --color-muted: #5f574f; /* 6.6:1 */
+  --color-accent: #a51c30; /* 7.0:1 */
+  --color-border: #e4dcd1;
+}
+
+[data-theme="dark"] {
+  --color-background: #1a1614;
+  --color-foreground: #f2ede6; /* 15.4:1 */
+  --color-muted: #ada399; /* 7.3:1 */
+  --color-accent: #e5677a; /* 5.6:1 */
+  --color-border: #3a332e;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: var(--font-source-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3 {
+    @apply font-serif;
+  }
+}
