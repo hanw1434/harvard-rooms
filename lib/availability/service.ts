@@ -2,7 +2,7 @@
 // (fake or live LibCal, picked in siteConfig) that supplies raw facts; everything derived is computed here.
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
-import { formatTime, slotRuns, toMinutes, weekday } from "../time";
+import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
 
 /** Opening hours on one date. A close at midnight is "24:00". */
 // shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
@@ -35,6 +35,8 @@ export interface Source {
   hours(slug: string, date: string): Promise<Hours | null>;
   /** A library's rooms on a date, and when that availability was fetched (ISO instant). */
   rooms(slug: string, date: string): Promise<{ rooms: SourceRoom[]; fetchedAt: string }>;
+  /** How many days ahead of today rooms can be booked: the last bookable date is today plus this many days. */
+  bookingWindowDays(): Promise<number>;
 }
 
 export type LibraryQuery = { date: string; from: string; size: number };
@@ -92,12 +94,6 @@ export function newYorkNow(now: Date): { date: string; from: string } {
       .map((part) => [part.type, part.value]),
   );
   return { date: `${parts.year}-${parts.month}-${parts.day}`, from: `${parts.hour}:${parts.minute}` };
-}
-
-/** The start of the 15-minute slot a time falls in: "14:37" → "14:30". */
-function slotOf(time: string): string {
-  const minutes = Number(time.slice(3));
-  return `${time.slice(0, 3)}${String(minutes - (minutes % 15)).padStart(2, "0")}`;
 }
 
 function addDays(date: string, days: number): string {
@@ -220,6 +216,11 @@ export function createAvailabilityService(source: Source) {
         rooms: withAvailability.sort(soonestFree),
         fetchedAt: nextDayFetchedAt && nextDayFetchedAt < fetchedAt ? nextDayFetchedAt : fetchedAt,
       };
+    },
+
+    /** The dates that can be chosen: from today to the end of the booking window. */
+    async bookableDates(today: string): Promise<{ first: string; last: string }> {
+      return { first: today, last: addDays(today, await source.bookingWindowDays()) };
     },
   };
 }

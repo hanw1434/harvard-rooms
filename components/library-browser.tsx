@@ -8,8 +8,11 @@ import type { LibrarySummary } from "@/lib/availability";
 // Leaflet needs the browser, so the map is only loaded and drawn client-side.
 const LibraryMap = dynamic(() => import("./library-map"), { ssr: false });
 
-/** The home page: libraries in a list, and on a map whose pin for the hovered or focused row is highlighted. */
-export function LibraryBrowser({ libraries }: { libraries: LibrarySummary[] }) {
+/**
+ * The home page: libraries in a list, and on a map whose pin for the hovered or focused row is highlighted.
+ * Both open a library with the page's filters (`search`, "?size=4"); `when` is from freeWhen ("now", "at 2 PM").
+ */
+export function LibraryBrowser({ libraries, search, when }: { libraries: LibrarySummary[]; search: string; when: string }) {
   const [active, setActive] = useState<string | null>(null);
 
   return (
@@ -22,7 +25,7 @@ export function LibraryBrowser({ libraries }: { libraries: LibrarySummary[] }) {
           {libraries.map((library) => (
             <li key={library.slug}>
               <Link
-                href={`/library/${library.slug}`}
+                href={`/library/${library.slug}${search}`}
                 onMouseEnter={() => setActive(library.slug)}
                 onMouseLeave={() => setActive(null)}
                 onFocus={() => setActive(library.slug)}
@@ -36,7 +39,7 @@ export function LibraryBrowser({ libraries }: { libraries: LibrarySummary[] }) {
                   {library.open ? (
                     <>
                       <span className={library.freeNow ? "font-semibold text-accent" : ""}>
-                        {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free now
+                        {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {when}
                       </span>
                       {` · ${library.hours}`}
                     </>
@@ -54,7 +57,7 @@ export function LibraryBrowser({ libraries }: { libraries: LibrarySummary[] }) {
         aria-label="Map of libraries"
         className="order-first h-[40dvh] overflow-hidden rounded-lg border border-border md:order-none md:h-auto md:min-h-[28rem]"
       >
-        <LibraryMap libraries={libraries} active={active} />
+        <LibraryMap libraries={libraries} active={active} search={search} />
       </section>
     </div>
   );

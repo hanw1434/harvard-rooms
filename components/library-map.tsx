@@ -8,10 +8,18 @@ import { useEffect, useRef } from "react";
 import type { LibrarySummary } from "@/lib/availability";
 
 /**
- * Libraries as crimson pins on muted OpenStreetMap tiles; a pin opens its library. The pins are not
- * keyboard stops because the list next to the map does the same job.
+ * Libraries as crimson pins on muted OpenStreetMap tiles; a pin opens its library with the page's filters
+ * (`search`). The pins are not keyboard stops because the list next to the map does the same job.
  */
-export default function LibraryMap({ libraries, active }: { libraries: LibrarySummary[]; active: string | null }) {
+export default function LibraryMap({
+  libraries,
+  active,
+  search,
+}: {
+  libraries: LibrarySummary[];
+  active: string | null;
+  search: string;
+}) {
   const container = useRef<HTMLDivElement>(null);
   const pins = useRef(new Map<string, L.Marker>());
   const router = useRouter();
@@ -27,7 +35,7 @@ export default function LibraryMap({ libraries, active }: { libraries: LibrarySu
     for (const { slug, name, lat, lng } of libraries) {
       const icon = L.divIcon({ className: "map-pin", html: "<span></span>", iconSize: [16, 16] });
       const marker = L.marker([lat, lng], { icon, title: name, keyboard: false })
-        .on("click", () => router.push(`/library/${slug}`))
+        .on("click", () => router.push(`/library/${slug}${search}`))
         .addTo(map);
       markers.set(slug, marker);
     }
@@ -36,7 +44,7 @@ export default function LibraryMap({ libraries, active }: { libraries: LibrarySu
       map.remove();
       markers.clear();
     };
-  }, [libraries, router]);
+  }, [libraries, router, search]);
 
   useEffect(() => {
     for (const [slug, marker] of pins.current) {

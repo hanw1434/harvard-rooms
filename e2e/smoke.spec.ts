@@ -58,8 +58,11 @@ test("blocked browser storage does not break the page", async ({ page }) => {
 
 test("fits a phone screen without horizontal scroll", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto("/");
 
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow).toBe(0);
+  for (const path of ["/", "/library/lamont"]) {
+    await page.goto(path);
+    await expect(page.getByRole("form", { name: "Filters" })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow, path).toBe(0);
+  }
 });

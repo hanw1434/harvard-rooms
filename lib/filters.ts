@@ -1,0 +1,46 @@
+// The filters in a page's address: ?date=YYYY-MM-DD&from=HH:MM&size=N. Safe on the server and in the browser.
+
+type Query = Record<string, string | string[] | undefined>;
+
+/** The query parameters the filters own; any others belong to someone else and are kept as they are. */
+export const FILTERS = ["date", "from", "size"] as const;
+
+/** The largest group size that can be chosen. */
+export const MAX_SIZE = 20;
+
+export type Filters = {
+  date: string;
+  from: string;
+  size: number;
+  /** The given, valid filters as a query string ("?size=4"), to carry in links; "" when none were given. */
+  search: string;
+};
+
+/** The filters in a page's query; each missing or invalid one falls back to its default: today, now, a group of one. */
+export function parseFilters(
+  query: Query,
+  now: { date: string; from: string },
+  dates: { first: string; last: string },
+): Filters {
+  const valid = {
+    // toJSON is null for a date that doesn't exist, and rolls 2026-11-31 over to December.
+    date: (value: string) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      value >= dates.first &&
+      value <= dates.last &&
+      new Date(value).toJSON()?.slice(0, 10) === value,
+    from: (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value),
+    size: (value: string) => /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= MAX_SIZE,
+  };
+  const given = new URLSearchParams();
+  for (const key of FILTERS) {
+    const value = [query[key]].flat()[0];
+    if (value !== undefined && valid[key](value)) given.set(key, value);
+  }
+  return {
+    date: given.get("date") ?? now.date,
+    from: given.get("from") ?? now.from,
+    size: Number(given.get("size") ?? 1),
+    search: given.size ? `?${given}` : "",
+  };
+}

@@ -5,6 +5,12 @@ export const toMinutes = (time: string) => Number(time.slice(0, 2)) * 60 + Numbe
 export const toTime = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 
+/** The start of the 15-minute slot a time falls in: "14:37" → "14:30". */
+export function slotOf(time: string): string {
+  const minutes = Number(time.slice(3));
+  return `${time.slice(0, 3)}${String(minutes - (minutes % 15)).padStart(2, "0")}`;
+}
+
 /** "09:00" → "9 AM", "17:45" → "5:45 PM", "24:00" → "midnight". */
 export function formatTime(time: string): string {
   if (time === "24:00") return "midnight";
