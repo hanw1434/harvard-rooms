@@ -1,5 +1,6 @@
-// The availability service: the one place pages and API routes get data from. It sits on a Source
-// (fake or live LibCal, picked in siteConfig) that supplies raw facts; everything derived is computed here.
+// The availability service: the one place pages and API routes get data from. It sits on a Source that supplies
+// raw facts, made of a places part and a rooms part (each fake or live, picked in index.ts); everything derived is
+// computed here.
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
 import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
@@ -8,7 +9,14 @@ import { formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
 // shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if LibCal hours need it (#9).
 export type Hours = { open: string; close: string };
 
-export type SourceLibrary = { slug: string; name: string; lat: number; lng: number };
+export type SourceLibrary = {
+  slug: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** One line: "1 Oxford Street, Cambridge, MA 02138". */
+  address: string;
+};
 
 export type Slot = { start: string; free: boolean };
 
@@ -38,6 +46,11 @@ export interface Source {
   /** How many days ahead of today rooms can be booked: the last bookable date is today plus this many days. */
   bookingWindowDays(): Promise<number>;
 }
+
+/** The part of a Source that says where libraries are and when they're open (fake, or the library feed). */
+export type Places = Pick<Source, "libraries" | "hours">;
+/** The part of a Source about rooms and their availability (fake until LibCal, #9). */
+export type Rooms = Omit<Source, keyof Places>;
 
 export type LibraryQuery = { date: string; from: string; size: number };
 

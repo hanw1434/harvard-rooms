@@ -1,5 +1,5 @@
-import { toMinutes, toTime } from "../time";
-import type { Hours, Source } from "./service";
+import { toTime } from "../time";
+import type { Places, Rooms, Source } from "./service";
 
 type Day = [open: string, close: string] | null;
 
@@ -17,6 +17,7 @@ const LIBRARIES: {
   name: string;
   lat: number;
   lng: number;
+  address: string;
   /** Hours Sunday to Saturday; null is closed all day. */
   week: Day[];
   rooms: [name: string, capacity: number, type: keyof typeof AMENITIES][];
@@ -26,6 +27,7 @@ const LIBRARIES: {
     name: "Andover-Harvard Theological Library",
     lat: 42.3797,
     lng: -71.1127,
+    address: "45 Francis Avenue, Cambridge, MA 02138",
     week: [["12:00", "22:00"], ...weekdays(["08:30", "22:00"], ["08:30", "18:00"]), ["10:00", "18:00"]],
     rooms: [
       ["Group Study 101", 6, "Group study"],
@@ -38,6 +40,7 @@ const LIBRARIES: {
     name: "Cabot Science Library",
     lat: 42.3764,
     lng: -71.1166,
+    address: "1 Oxford Street, Cambridge, MA 02138",
     week: [["10:00", "24:00"], ...weekdays(["08:00", "24:00"], ["08:00", "20:00"]), ["10:00", "20:00"]],
     rooms: [
       ["Pod A", 4, "Group study"],
@@ -52,6 +55,7 @@ const LIBRARIES: {
     name: "Fine Arts Library",
     lat: 42.3773,
     lng: -71.1177,
+    address: "32 Quincy Street, Cambridge, MA 02138",
     week: [["13:00", "20:00"], ...weekdays(["09:00", "22:00"], ["09:00", "17:00"]), null],
     rooms: [
       ["Study Room 1", 4, "Group study"],
@@ -64,6 +68,7 @@ const LIBRARIES: {
     name: "Harvard-Yenching Library",
     lat: 42.3781,
     lng: -71.1146,
+    address: "2 Divinity Avenue, Cambridge, MA 02138",
     week: [["13:00", "21:00"], ...weekdays(["09:00", "21:00"], ["09:00", "17:00"]), ["10:00", "17:00"]],
     rooms: [
       ["Group Study Room", 6, "Group study"],
@@ -76,6 +81,7 @@ const LIBRARIES: {
     name: "Houghton Library",
     lat: 42.3735,
     lng: -71.1163,
+    address: "Harvard Yard, Cambridge, MA 02138",
     week: [null, ["10:00", "16:00"], null, ["10:00", "16:00"], null, ["10:00", "16:00"], null],
     rooms: [
       ["Seminar Room 1", 8, "Seminar room"],
@@ -88,6 +94,7 @@ const LIBRARIES: {
     name: "Lamont Library",
     lat: 42.3726,
     lng: -71.1153,
+    address: "11 Quincy Street, Cambridge, MA 02138",
     week: [["08:00", "24:00"], ...weekdays(["08:00", "24:00"], ["08:00", "22:00"]), ["08:00", "22:00"]],
     rooms: [
       ["B-30", 6, "Group study"],
@@ -102,6 +109,7 @@ const LIBRARIES: {
     name: "Loeb Music Library",
     lat: 42.3768,
     lng: -71.1154,
+    address: "3 Oxford Street, Cambridge, MA 02138",
     week: [["12:00", "23:00"], ...weekdays(["09:00", "23:00"], ["09:00", "17:00"]), ["12:00", "17:00"]],
     rooms: [
       ["Listening Room 1", 2, "Media studio"],
@@ -115,6 +123,7 @@ const LIBRARIES: {
     name: "Tozzer Library",
     lat: 42.3788,
     lng: -71.1136,
+    address: "21 Divinity Avenue, Cambridge, MA 02138",
     week: [["12:00", "18:00"], null, ["09:00", "21:00"], null, ["09:00", "21:00"], null, null],
     rooms: [
       ["Group Study", 6, "Group study"],
@@ -135,11 +144,6 @@ function find(slug: string) {
   return library;
 }
 
-function hoursOn(slug: string, date: string): Hours | null {
-  const day = find(slug).week[new Date(`${date}T00:00:00Z`).getUTCDay()];
-  return day && { open: day[0], close: day[1] };
-}
-
 /** A stable pseudo-random number for a string (FNV-1a), so bookings are the same on every call. */
 function hash(text: string): number {
   let h = 2166136261;
@@ -147,23 +151,40 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-export const fakeSource: Source = {
+/** A listed library's rooms, or 3–5 made up from the slug for any other (the live places' libraries). */
+function roomsOf(slug: string): (typeof LIBRARIES)[number]["rooms"] {
+  const listed = LIBRARIES.find((l) => l.slug === slug);
+  if (listed) return listed.rooms;
+  const types = Object.keys(AMENITIES) as (keyof typeof AMENITIES)[];
+  return Array.from({ length: 3 + (hash(slug) % 3) }, (_, i) => {
+    const h = hash(`${slug} ${i}`);
+    const type = types[h % types.length];
+    return [`${type} ${i + 1}`, type === "Carrel" ? 1 : 2 + (h % 7), type];
+  });
+}
+
+/** Slot start times over a whole day; the service keeps those within the library's hours. */
+const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
+
+/** The fake libraries and their hours. */
+export const fakePlaces: Places = {
   async libraries() {
-    return LIBRARIES.map(({ slug, name, lat, lng }) => ({ slug, name, lat, lng }));
+    return LIBRARIES.map(({ slug, name, lat, lng, address }) => ({ slug, name, lat, lng, address }));
   },
 
   async hours(slug, date) {
-    return hoursOn(slug, date);
+    const day = find(slug).week[new Date(`${date}T00:00:00Z`).getUTCDay()];
+    return day && { open: day[0], close: day[1] };
   },
+};
 
+/** Made-up rooms and bookings for any library, fake or from the library feed. */
+export const fakeRooms: Rooms = {
   async rooms(slug, date) {
-    const hours = hoursOn(slug, date);
-    const starts: string[] = [];
-    if (hours) for (let m = toMinutes(hours.open); m < toMinutes(hours.close); m += 15) starts.push(toTime(m));
-    const rooms = find(slug).rooms.map(([name, capacity, type], i) => {
+    const rooms = roomsOf(slug).map(([name, capacity, type], i) => {
       const id = `${slug}-${i + 1}`;
       // About 40% of hours are booked, in whole hours like real bookings.
-      const slots = starts.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
+      const slots = DAY.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
       return {
         id,
         name,
@@ -184,3 +205,5 @@ export const fakeSource: Source = {
     return 14;
   },
 };
+
+export const fakeSource: Source = { ...fakePlaces, ...fakeRooms };
