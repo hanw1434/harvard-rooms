@@ -432,7 +432,7 @@ const feedSpaces = (): FeedSpace[] => JSON.parse(recorded.feedRooms).results.ite
 const space = (spaces: FeedSpace[], name: string) => spaces.find((s) => s.name.trim() === name)!;
 
 describe("room details from the library feed", () => {
-  // Each LibCal room recorded (Cabot's and Tozzer's) and the feed space it is, by name.
+  // Each LibCal room recorded (Cabot's and Tozzer's) and shown, and the feed space it is, by name.
   const MATCHES = {
     "Chat Booth A (Room #LL00.10)": "Cabot LL00.10 — Chat Booth A",
     "Chat Booth B (Room #LL00.20)": "Cabot LL00.20 — Chat Booth B",
@@ -450,8 +450,7 @@ describe("room details from the library feed", () => {
     "Group Study Room (Room #LL09)": "Cabot LL09 — Group Study Room",
     "Group Study Room (Room #LL10)": "Cabot LL10 — Group Study Room",
     "Ice Cube (Room #103)": "Cabot L103 - The Ice Cube", // 103 is L103, the only room numbered 103
-    "Media Studio A (Room #LL01)": "Cabot LL01 — Media Studio A",
-    "Media Studio B (Room #LL02)": "Cabot LL02 - Media Studio B",
+    // Media Studios A and B (feed: "Cabot LL01 — Media Studio A", "Cabot LL02 - Media Studio B") are hidden.
     "Video Conference Room (Room #L107)": "Cabot L107 — Video Conference Room",
     "Study Room A - Tozzer": "Tozzer Study Room A", // no room numbers, so by name
     "Study Room B - Tozzer": "Tozzer Study Room B",
