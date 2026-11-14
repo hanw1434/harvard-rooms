@@ -46,12 +46,12 @@ describe("filters from the page address", () => {
     expect(parse({ from: "23:59" }).from).toBe("23:59");
   });
 
-  it("allow groups of 1 to 20", () => {
+  it("allow groups of 1 to 8, where 8 stands for 8 or more", () => {
     expect(parse({ size: "1" }).size).toBe(1);
-    expect(parse({ size: "20" }).size).toBe(20);
+    expect(parse({ size: "8" }).size).toBe(8);
   });
 
-  it.each(["", "0", "21", "-2", "2.5", "1e1", "four", " 4"])("fall back to a group of one for the size %j", (size) => {
+  it.each(["", "0", "9", "20", "-2", "2.5", "1e1", "four", " 4"])("fall back to a group of one for the size %j", (size) => {
     expect(parse({ size })).toMatchObject({ size: 1, search: "" });
   });
 
