@@ -1,12 +1,13 @@
-// Rooms and their availability from Harvard Library's main LibCal site, read from public pages anyone can open
-// without logging in. Plain code with an injected fetch; index.ts caches each call. Countway's separate LibCal site
-// is #12.
+// Rooms and their availability from Harvard's LibCal sites (Harvard Library's main one and Countway's, which serve
+// the same pages), read from public pages anyone can open without logging in. Plain code with an injected fetch;
+// index.ts caches each call.
 
 import { addDays, toMinutes, toTime } from "../time";
 import { request, slugOf } from "./library-feed";
 import { newYorkNow, type Rooms, type SourceRoom } from "./service";
 
-const BASE = "https://libcal.library.harvard.edu";
+/** A LibCal site (see siteConfig.libcalSites): its address, and the library (slug) its locations are, if one. */
+export type LibCalSite = { base: string; library?: string };
 
 /** A LibCal location: its id, and the slug of its name (the same as the library feed's for the same name). */
 type LibCalLocation = { lid: number; slug: string };
@@ -49,7 +50,7 @@ function parseLocations(html: string): LibCalLocation[] {
 }
 
 /** The rooms in a location's "search by space" results, which LibCal limits to spaces (not seats). */
-function parseRooms(html: string): LibCalRoom[] {
+function parseRooms(html: string, base: string): LibCalRoom[] {
   if (!html.includes('id="s-lc-eq-search-results"')) throw new Error("No search results in LibCal's page");
   return html
     .split('<div class="media s-lc-booking-suggestion">')
@@ -70,7 +71,7 @@ function parseRooms(html: string): LibCalRoom[] {
         capacity,
         type: type || undefined,
         // Protocol-relative ("//libapps…") made absolute; LibCal's stand-in picture is no photo.
-        photoUrl: photo && !photo.endsWith("/default-space.png") ? new URL(photo, BASE).href : undefined,
+        photoUrl: photo && !photo.endsWith("/default-space.png") ? new URL(photo, base).href : undefined,
         description: description || undefined,
       };
     });
@@ -117,25 +118,32 @@ function parseFreeTimes(html: string, date: string): Record<string, string[]> {
 /** Slot start times over a whole day; the service keeps those within the library's opening hours. */
 const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
 
-/** LibCal's public pages, each fetched and read as plain data. No Referer or other borrowed header is sent. */
-export function libcalClient(fetchFn: typeof fetch = fetch) {
+/** A LibCal site's public pages, each fetched and read as plain data. No Referer or other borrowed header is sent. */
+export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetch = fetch) {
   const text = async (url: string) => (await request(fetchFn, url)).text();
 
   return {
-    /** Every location on the booking pages, in LibCal's order. */
-    locations: async () => parseLocations(await text(`${BASE}/r/accessible`)),
+    base,
+
+    /** Every location on the booking pages, in LibCal's order; each is its site's library when the site has one. */
+    async locations() {
+      const locations = parseLocations(await text(`${base}/r/accessible`));
+      // shortcut: such a site has one location; if it gets more, all are the library but only the first one's rooms
+      // show, so merge their rooms then.
+      return library ? locations.map((location) => ({ ...location, slug: library })) : locations;
+    },
 
     /**
      * A location's rooms, each description in full: from the room's own page when the list cuts it short. When that
      * page can't be read, the description stays cut short (see `cutShort`), and index.ts keeps such a list briefly.
      */
     async rooms(lid: number): Promise<LibCalRoom[]> {
-      const rooms = parseRooms(await text(`${BASE}/r/search?m=s&lid=${lid}&gid=0&capacity=0`));
+      const rooms = parseRooms(await text(`${base}/r/search?m=s&lid=${lid}&gid=0&capacity=0`), base);
       return Promise.all(
         rooms.map(async (room) => {
           if (!cutShort(room)) return room;
           try {
-            return { ...room, description: parseDescription(await text(`${BASE}/space/${room.id}`)) || undefined };
+            return { ...room, description: parseDescription(await text(`${base}/space/${room.id}`)) || undefined };
           } catch (error) {
             console.error(`Couldn't read room ${room.id}'s page on LibCal; using its cut-off description.`, error);
             return room;
@@ -149,7 +157,7 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
       const today = newYorkNow(new Date()).date;
       // shortcut: a window of 4 weeks or more (none so far) reads as unreadable; ask further out if one appears.
       const html = await text(
-        `${BASE}/r/search?m=t&lid=${lid}&gid=0&capacity=0&date=${addDays(today, 28)}&start=10:00&end=11:00`,
+        `${base}/r/search?m=t&lid=${lid}&gid=0&capacity=0&date=${addDays(today, 28)}&start=10:00&end=11:00`,
       );
       // "… No bookings are possible after Friday, November 27, 2026."
       const [, month, day, year] = /No bookings are possible after \w+, (\w+) (\d{1,2}), (\d{4})/.exec(html) ?? [];
@@ -161,7 +169,7 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
     /** A location's free times on a date, from the page LibCal offers screen-reader users in place of its grid. */
     availability: async (lid: number, date: string): Promise<LibCalAvailability> => ({
       free: parseFreeTimes(
-        await text(`${BASE}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=0&date=${date}`),
+        await text(`${base}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=0&date=${date}`),
         date,
       ),
       fetchedAt: new Date().toISOString(),
@@ -171,26 +179,41 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
 
 export type LibCal = ReturnType<typeof libcalClient>;
 
-async function locationOf(libcal: LibCal, slug: string) {
-  return (await libcal.locations()).find((location) => location.slug === slug);
+/**
+ * The site and location that are a library (by slug), if any. A site whose locations can't be read is passed over, so
+ * its trouble doesn't hide the other sites' libraries; this throws only when no site's can be read.
+ */
+async function locationOf(sites: LibCal[], slug: string) {
+  const bySite = await Promise.all(
+    sites.map((site) =>
+      site.locations().then(
+        (locations) => locations.map((location) => ({ ...location, site })),
+        (error) => {
+          console.error(`Couldn't read ${site.base}'s locations; leaving its libraries out.`, error);
+          return null;
+        },
+      ),
+    ),
+  );
+  if (bySite.every((locations) => !locations)) throw new Error("No LibCal site's locations could be read");
+  return bySite.flatMap((locations) => locations ?? []).find((location) => location.slug === slug);
 }
 
-/** The rooms part of a Source, from a LibCal client (index.ts gives it a cached one). */
-export function libcalRooms(libcal: LibCal): Rooms {
+/** The rooms part of a Source, from LibCal sites' clients, the main site first (index.ts gives it cached ones). */
+export function libcalRooms(sites: LibCal[]): Rooms {
   return {
     async rooms(slug, date) {
       try {
-        const location = await locationOf(libcal, slug);
+        const location = await locationOf(sites, slug);
         if (!location) throw new Error(`No LibCal location for ${slug}`);
-        const [rooms, { free, fetchedAt }] = await Promise.all([
-          libcal.rooms(location.lid),
-          libcal.availability(location.lid, date),
-        ]);
+        const { site, lid } = location;
+        const [rooms, { free, fetchedAt }] = await Promise.all([site.rooms(lid), site.availability(lid, date)]);
         return {
           rooms: rooms.map((room) => ({
             ...room,
-            // The room's LibCal page, its grid opened on the date (checked: ?date=2026-11-20 shows 20 November).
-            bookingUrl: `${BASE}/space/${room.id}?date=${date}`,
+            // The room's LibCal page, its grid opened on the date (checked on both sites: ?date=2026-11-20 shows 20
+            // November).
+            bookingUrl: `${site.base}/space/${room.id}?date=${date}`,
             // Every time LibCal doesn't list as free is booked or unavailable, past times today included.
             slots: DAY.map((start) => ({ start, free: free[room.id]?.includes(start) ?? false })),
           })),
@@ -207,10 +230,12 @@ export function libcalRooms(libcal: LibCal): Rooms {
 
     async bookingWindowDays() {
       try {
-        // shortcut: LibCal sets the window per location, and the first location's (Cabot's) stands for all; ask
-        // each location if their windows turn out to differ.
-        const [first] = await libcal.locations();
-        return await libcal.bookingWindowDays(first.lid);
+        // shortcut: LibCal sets the window per location, and the main site's first location's (Cabot's) stands for
+        // all. Countway's was the same 14 days when checked; a date past a location's own window shows no free rooms
+        // there. Ask each location if their windows turn out to differ.
+        const [main] = sites;
+        const [first] = await main.locations();
+        return await main.bookingWindowDays(first.lid);
       } catch (error) {
         console.error("Couldn't read LibCal's booking window; offering today only.", error);
         return 0;
@@ -223,9 +248,9 @@ export function libcalRooms(libcal: LibCal): Rooms {
  * Whether a library (by slug) is a LibCal location with rooms; Places lists only those. A location whose rooms
  * can't be read counts, so it shows (with no rooms) rather than vanishing.
  */
-export function hasLibCalRooms(libcal: LibCal) {
+export function hasLibCalRooms(sites: LibCal[]) {
   return async (slug: string) => {
-    const location = await locationOf(libcal, slug);
-    return !!location && (await libcal.rooms(location.lid).then((rooms) => rooms.length > 0, () => true));
+    const location = await locationOf(sites, slug);
+    return !!location && (await location.site.rooms(location.lid).then((rooms) => rooms.length > 0, () => true));
   };
 }

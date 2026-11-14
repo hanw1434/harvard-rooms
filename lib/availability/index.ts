@@ -11,7 +11,9 @@ export { newYorkNow } from "./service";
 export type { LibrarySummary, Room, Slot } from "./service";
 
 const loadFeed = libraryFeedLoader();
-const libcal = libcalClient();
+const sites = siteConfig.libcalSites.map((site) => libcalClient(site));
+/** A LibCal site's client by its base URL, which is what the cached calls below are keyed by. */
+const clientAt = (base: string) => sites.find((site) => site.base === base)!;
 
 // "remote" shares each cached result across serverless instances where the host provides a remote cache, and is in
 // memory elsewhere. A call that throws isn't cached, so the next request tries again.
@@ -28,49 +30,58 @@ async function cachedFeed() {
   return feed;
 }
 
-async function cachedLocations() {
+async function cachedLocations(base: string) {
   "use cache: remote";
   cacheLife(siteConfig.libcalRoomListCacheLife);
-  return libcal.locations();
+  return clientAt(base).locations();
 }
 
-async function cachedRooms(lid: number) {
+async function cachedRooms(base: string, lid: number) {
   "use cache: remote";
-  const rooms = await libcal.rooms(lid);
+  const rooms = await clientAt(base).rooms(lid);
   // A room whose page couldn't be read has only its cut-off description, so its page is asked for again soon.
   if (rooms.some(cutShort)) cacheLife(siteConfig.libcalRoomListRetryCacheLife);
   else cacheLife(siteConfig.libcalRoomListCacheLife);
   return rooms;
 }
 
-async function cachedBookingWindowDays(lid: number) {
+async function cachedBookingWindowDays(base: string, lid: number) {
   "use cache: remote";
   cacheLife(siteConfig.libcalRoomListCacheLife);
-  return libcal.bookingWindowDays(lid);
+  return clientAt(base).bookingWindowDays(lid);
 }
 
 /** One location's availability on a date: LibCal is asked at most once a minute however many people are looking. */
-async function cachedAvailability(lid: number, date: string) {
+async function cachedAvailability(base: string, lid: number, date: string) {
   "use cache: remote";
   cacheLife(siteConfig.availabilityCacheLife);
-  return libcal.availability(lid, date);
+  return clientAt(base).availability(lid, date);
 }
 
 // cache(): one cache lookup per request, though the service asks for the same things many times.
-const cachedLibCal: LibCal = {
+const perRequest = {
   locations: cache(cachedLocations),
   rooms: cache(cachedRooms),
   bookingWindowDays: cache(cachedBookingWindowDays),
   availability: cache(cachedAvailability),
 };
 
+/** Each site's client, cached: its calls are cached, and fail, apart from the other site's. */
+const cachedSites: LibCal[] = sites.map(({ base }) => ({
+  base,
+  locations: () => perRequest.locations(base),
+  rooms: (lid) => perRequest.rooms(base, lid),
+  bookingWindowDays: (lid) => perRequest.bookingWindowDays(base, lid),
+  availability: (lid, date) => perRequest.availability(base, lid, date),
+}));
+
 const feed = cache(cachedFeed);
 
 const sources: Record<string, Source> = {
   fake: fakeSource,
   live: {
-    ...feedPlaces(feed, hasLibCalRooms(cachedLibCal)),
-    ...withFeedDetails(libcalRooms(cachedLibCal), feed),
+    ...feedPlaces(feed, hasLibCalRooms(cachedSites)),
+    ...withFeedDetails(libcalRooms(cachedSites), feed),
   },
 };
 
