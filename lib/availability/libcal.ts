@@ -1,13 +1,12 @@
-// Rooms and their availability from Harvard's LibCal sites (Harvard Library's main one and Countway's, which serve
-// the same pages), read from public pages anyone can open without logging in. Plain code with an injected fetch;
-// index.ts caches each call.
+// Rooms and their availability from Harvard's LibCal sites (see siteConfig.libcalSites), read from public pages anyone
+// can open without logging in. Plain code with an injected fetch; index.ts caches each call.
 
 import { addDays, toMinutes, toTime } from "../time";
 import { request, slugOf } from "./library-feed";
 import { newYorkNow, type Rooms, type SourceRoom } from "./service";
 
-/** A LibCal site (see siteConfig.libcalSites): its address, and the library (slug) its locations are, if one. */
-export type LibCalSite = { base: string; library?: string };
+/** A LibCal site (see siteConfig.libcalSites): its address. */
+export type LibCalSite = { base: string };
 
 /** A LibCal page that isn't as the parser expects: LibCal's format has changed. */
 export class FormatError extends Error {
@@ -129,7 +128,7 @@ function parseFreeTimes(html: string, date: string): Record<string, string[]> {
 const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
 
 /** A LibCal site's public pages, each fetched and read as plain data. No Referer or other borrowed header is sent. */
-export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetch = fetch) {
+export function libcalClient({ base }: LibCalSite, fetchFn: typeof fetch = fetch) {
   /** A page read by `parse`; a page it can't read throws a FormatError. */
   async function read<T>(url: string, parse: (html: string) => T): Promise<T> {
     const html = await (await request(fetchFn, url)).text();
@@ -143,13 +142,8 @@ export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetc
   return {
     base,
 
-    /** Every location on the booking pages, in LibCal's order; each is its site's library when the site has one. */
-    async locations() {
-      const locations = await read(`${base}/r/accessible`, parseLocations);
-      // shortcut: such a site has one location; if it gets more, all are the library but only the first one's rooms
-      // show, so merge their rooms then.
-      return library ? locations.map((location) => ({ ...location, slug: library })) : locations;
-    },
+    /** Every location on the booking pages, in LibCal's order. */
+    locations: () => read(`${base}/r/accessible`, parseLocations),
 
     /**
      * A location's rooms, each description in full: from the room's own page when the list cuts it short. When that
@@ -233,8 +227,7 @@ export function libcalRooms(sites: LibCal[]): Rooms {
         return {
           rooms: rooms.map((room) => ({
             ...room,
-            // The room's LibCal page, its grid opened on the date (checked on both sites: ?date=2026-11-20 shows 20
-            // November).
+            // The room's LibCal page, its grid opened on the date (checked: ?date=2026-11-20 shows 20 November).
             bookingUrl: `${site.base}/space/${room.id}?date=${date}`,
             // Every time LibCal doesn't list as free is booked or unavailable, past times today included.
             slots: DAY.map((start) => ({ start, free: free[room.id]?.includes(start) ?? false })),
@@ -254,8 +247,8 @@ export function libcalRooms(sites: LibCal[]): Rooms {
     async bookingWindowDays() {
       try {
         // shortcut: LibCal sets the window per location, and the main site's first location's (Cabot's) stands for
-        // all. Countway's was the same 14 days when checked; a date past a location's own window shows no free rooms
-        // there. Ask each location if their windows turn out to differ.
+        // all; a date past a location's own window shows no free rooms there. Ask each location if their windows turn
+        // out to differ.
         const [main] = sites;
         const [first] = await main.locations();
         return await main.bookingWindowDays(first.lid);

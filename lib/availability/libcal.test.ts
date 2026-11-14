@@ -20,12 +20,6 @@ import { createAvailabilityService, newYorkNow, type Slot } from "./service";
 // Recorded later that day, between 8:20 and 8:28 PM (8 requests, at least 11 s apart): the Divinity, Yenching and
 // Loeb rooms pages, and these rooms' pages:
 // - libcal-space-<room>.html: https://libcal.library.harvard.edu/space/<room id>
-// Countway Library's own LibCal site, recorded on Saturday 14 November 2026 between 1:20 and 1:26 AM (8 requests, at
-// least 11 s apart, no Referer), at the same addresses on https://libcal.countway.harvard.edu with its one location,
-// lid 17821: libcal-countway-locations.html, -rooms.html, -availability-2026-11-14.html, -booking-window.html (for
-// date=2026-12-12), and -space-<room>.html for the rooms 014, 236 and 241, whose descriptions the rooms list cuts
-// short. libcal-countway-space-011-2026-11-20.html is Room 011's page at /space/162169?date=2026-11-20, which opens
-// its grid on that date (initialDate), as booking links need.
 // The library feed's fixtures are listed in library-feed.test.ts.
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
@@ -35,17 +29,13 @@ const YENCHING = 14562;
 const TOZZER = 17347;
 const LOEB = 22888;
 const FINE_ARTS = 14422;
-const COUNTWAY = 17821; // on Countway's site
-const COUNTWAY_HOST = "libcal.countway.harvard.edu";
 
 const recorded = {
   feedLibraries: fixture("library-feed-libraries.json"),
   feedHours: fixture("libcal-hours-grid.json"),
   feedRooms: fixture("library-feed-rooms.json"),
   locations: fixture("libcal-locations.html"),
-  countwayLocations: fixture("libcal-countway-locations.html"),
   window: fixture("libcal-booking-window.html"),
-  countwayWindow: fixture("libcal-countway-booking-window.html"),
   rooms: {
     [CABOT]: fixture("libcal-rooms-cabot.html"),
     [DIVINITY]: fixture("libcal-rooms-divinity.html"),
@@ -53,7 +43,6 @@ const recorded = {
     [TOZZER]: fixture("libcal-rooms-tozzer.html"),
     [LOEB]: fixture("libcal-rooms-loeb.html"),
     [FINE_ARTS]: fixture("libcal-rooms-fine-arts.html"), // only seats, so no rooms
-    [COUNTWAY]: fixture("libcal-countway-rooms.html"),
   } as Record<number, string>,
   /** Rooms' own pages, by room id. */
   spaces: {
@@ -61,15 +50,11 @@ const recorded = {
     16683: fixture("libcal-space-cabot-media-studio-b.html"),
     23002: fixture("libcal-space-divinity-g57.html"),
     133892: fixture("libcal-space-yenching-multimedia-202.html"),
-    162171: fixture("libcal-countway-space-014.html"),
-    150883: fixture("libcal-countway-space-236.html"),
-    150766: fixture("libcal-countway-space-241.html"),
   } as Record<string, string>,
   availability: {
     [`${CABOT} 2026-11-13`]: fixture("libcal-availability-cabot-2026-11-13.html"), // at 3:48 PM
     [`${TOZZER} 2026-11-14`]: fixture("libcal-availability-tozzer-2026-11-14.html"), // Saturday: closed
     [`${TOZZER} 2026-11-16`]: fixture("libcal-availability-tozzer-2026-11-16.html"),
-    [`${COUNTWAY} 2026-11-14`]: fixture("libcal-countway-availability-2026-11-14.html"), // at 1:21 AM
   } as Record<string, string>,
 };
 
@@ -92,7 +77,6 @@ function liveFetch(answer: (request: Request) => string | number | undefined = (
 
 function recordedAnswer({ url }: Request): string {
   const lid = Number(url.searchParams.get("lid"));
-  const countway = url.hostname === COUNTWAY_HOST;
   const space = /^\/space\/(\d+)$/.exec(url.pathname)?.[1];
   if (space) return recorded.spaces[space] ?? recorded.spaces[23002]; // Divinity's G57
   switch (url.pathname) {
@@ -103,9 +87,9 @@ function recordedAnswer({ url }: Request): string {
     case "/api/v1/rooms":
       return recorded.feedRooms;
     case "/r/accessible":
-      return countway ? recorded.countwayLocations : recorded.locations;
+      return recorded.locations;
     case "/r/search":
-      if (url.searchParams.get("m") === "t") return countway ? recorded.countwayWindow : recorded.window;
+      if (url.searchParams.get("m") === "t") return recorded.window;
       return recorded.rooms[lid] ?? recorded.rooms[TOZZER];
     case "/r/accessible/availability":
       return (
@@ -117,8 +101,8 @@ function recordedAnswer({ url }: Request): string {
 }
 
 /**
- * The service on live places from the library feed and live rooms from both LibCal sites, with details from the
- * feed's rooms, all fetched with the given fetch, and each site's last good availability kept as in index.ts.
+ * The service on live places from the library feed and live rooms from LibCal, with details from the feed's rooms,
+ * all fetched with the given fetch, and LibCal's last good availability kept as in index.ts.
  * (index.ts also guards each site, which safeguard.test.ts covers.)
  */
 function serviceWith(fetchFn: typeof fetch) {
@@ -167,32 +151,6 @@ describe("LibCal rooms", () => {
         bookingUrl: "https://libcal.library.harvard.edu/space/166340?date=2026-11-16",
       },
     ]);
-  });
-
-  it("lists Countway's rooms from its own site, each booked there on the date, asking with no Referer", async () => {
-    const asked: Request[] = [];
-    const { rooms } = await roomsAt(
-      "countway-library",
-      "2026-11-14T11:00:00-05:00",
-      liveFetch((request) => void asked.push(request)),
-    );
-
-    expect(rooms).toHaveLength(17);
-    expect(rooms.find((room) => room.name === "Room 011")).toMatchObject({
-      id: "162169",
-      capacity: 4,
-      type: "Group Study Room", // LibCal's category; its zone, "Countway L1 Study Areas", isn't kept
-      bookingUrl: "https://libcal.countway.harvard.edu/space/162169?date=2026-11-14",
-    });
-    expect(rooms.find((room) => room.name === "Room 241")).toMatchObject({
-      capacity: 8,
-      bookingUrl: "https://libcal.countway.harvard.edu/space/150766?date=2026-11-14",
-    });
-    const countway = asked.filter(({ url }) => url.hostname === COUNTWAY_HOST);
-    expect(countway.map(({ url }) => url.pathname)).toContain("/r/accessible/availability");
-    expect(new Set(countway.map(({ headers }) => [...headers.entries()].join()))).toEqual(
-      new Set(["user-agent,StudyRooms/0.1 (unofficial)"]),
-    );
   });
 
   it("keeps LibCal's thumbnails, and has no floors, noise or amenities, when the feed's rooms are down", async () => {
@@ -244,31 +202,6 @@ describe("LibCal eligibility", () => {
       /Game Boy, and GBA\. Please stop by the Circulation Desk on your way upstairs for the room key\./,
     );
     expect(await description("loeb-music-library", "Listening Room 1")).toBeUndefined();
-  });
-
-  it("shows all of Countway's rooms untagged, with full descriptions from the rooms' pages on its site", async () => {
-    const { rooms } = await roomsAt("countway-library", "2026-11-14T11:00:00-05:00");
-    const description = (name: string) => rooms.find((room) => room.name === name)?.description;
-    const asked: Request[] = [];
-    await libcalClient(siteConfig.libcalSites[1], liveFetch((request) => void asked.push(request))).rooms(COUNTWAY);
-
-    expect(rooms).toHaveLength(17);
-    expect(new Set(rooms.map((room) => room.eligibility))).toEqual(new Set([null]));
-    // "Reserved for" limits the group's size here, not who may book. The list ends "… if you have a smaller study
-    // party. Food..."
-    expect(description("Room 241")).toMatch(
-      /^Please note: This room should be reserved for study groups of four or more\. .* smaller study party\.$/m,
-    );
-    expect(description("Room 236")).toMatch(/^Food and uncovered beverages are NOT ALLOWED in the study room at any time\.$/m);
-    // Rooms 014, 045, 236, 241 and 246 are cut short; 045's and 246's pages aren't recorded (G57's stands in).
-    expect(asked.map(({ url }) => url.href)).toEqual([
-      "https://libcal.countway.harvard.edu/r/search?m=s&lid=17821&gid=0&capacity=0",
-      "https://libcal.countway.harvard.edu/space/162171",
-      "https://libcal.countway.harvard.edu/space/162188",
-      "https://libcal.countway.harvard.edu/space/150883",
-      "https://libcal.countway.harvard.edu/space/150766",
-      "https://libcal.countway.harvard.edu/space/150888",
-    ]);
   });
 
   it("asks for a room's own page only when the rooms list cuts its description short", async () => {
@@ -327,17 +260,6 @@ describe("LibCal availability", () => {
     expect(iceCube.nextAvailable).toEqual({ date: "2026-11-13", time: "18:00" });
   });
 
-  it("reads Countway's free times, which LibCal lists in 30-minute slots, as 15-minute ones", async () => {
-    // Saturday 10 AM – 6 PM, recorded at 1:21 AM.
-    const { library, rooms } = await roomsAt("countway-library", "2026-11-14T11:00:00-05:00");
-    const room = (name: string) => rooms.find((r) => r.name === name)!;
-
-    expect(strip(room("Room 011").slots)).toBe(`10:00 ${".".repeat(32)}`);
-    expect(freeRuns(room("Room 242").slots)).toEqual(["10:00–10:30"]);
-    expect(room("Room 242").nextAvailable).toBeNull(); // nothing later, and Sunday's availability isn't recorded
-    expect(library.freeNow).toBe(16);
-  });
-
   it("has no slots on a day the library is closed, and looks ahead to when it opens", async () => {
     const { rooms } = await roomsAt("tozzer-library", "2026-11-14T10:00:00-05:00"); // Saturday
 
@@ -389,10 +311,9 @@ describe("LibCal libraries", () => {
 
     expect({ missingLibraries, stale }).toEqual({ missingLibraries: false, stale: false });
     // Fine Arts books only seats. Widener's old LibCal location (14253) is no longer on LibCal's location menu,
-    // and Lamont and the rest of the feed's libraries were never LibCal locations. Countway is on its own site.
+    // and Lamont and the rest of the feed's libraries were never LibCal locations.
     expect(libraries.map(({ slug, name, address }) => ({ slug, name, address }))).toEqual([
       { slug: "cabot-science-library", name: "Cabot Science Library", address: "1 Oxford Street, Cambridge, MA 02138" },
-      { slug: "countway-library", name: "Countway Library", address: "10 Shattuck Street, Boston, MA 02115" },
       {
         slug: "harvard-divinity-school-library",
         name: "Harvard Divinity School Library",
@@ -405,37 +326,6 @@ describe("LibCal libraries", () => {
       },
       { slug: "loeb-music-library", name: "Loeb Music Library", address: "3 Oxford Street, Cambridge, MA 02138" },
       { slug: "tozzer-library", name: "Tozzer Library", address: "21 Divinity Avenue, Cambridge, MA 02138" },
-    ]);
-  });
-
-  it("lists Countway, whose rooms are on its own LibCal site, at its place in Boston with its hours", async () => {
-    const { libraries } = await librariesAt("2026-11-14T11:00:00-05:00"); // Saturday
-
-    // The library feed has no Countway, so its place is the app's own; its hours are LibCal's for Countway Library.
-    expect(libraries.find((library) => library.slug === "countway-library")).toEqual({
-      slug: "countway-library",
-      name: "Countway Library",
-      lat: 42.335138,
-      lng: -71.10367,
-      address: "10 Shattuck Street, Boston, MA 02115",
-      open: true,
-      hours: "10 AM – 6 PM",
-      freeNow: 16, // all but Room 242, free only 10:00–10:30
-      roomsLoaded: true,
-    });
-  });
-
-  it("takes Countway's place from the library feed once the feed lists it", async () => {
-    const feed: { id: string; name: string }[] = JSON.parse(recorded.feedLibraries);
-    // Tozzer's entry standing in for Countway's.
-    feed.push({ ...feed.find((library) => library.name === "Tozzer Library")!, id: "999", name: "Countway Library" });
-    const fetchFn = liveFetch(({ url }) =>
-      url.pathname === "/api/v1/library/rooms" ? JSON.stringify(feed) : undefined,
-    );
-    const { libraries } = await librariesAt("2026-11-14T11:00:00-05:00", fetchFn);
-
-    expect(libraries.filter((library) => library.name === "Countway Library").map(({ address }) => address)).toEqual([
-      "21 Divinity Avenue, Cambridge, MA 02138",
     ]);
   });
 
@@ -464,18 +354,10 @@ describe("LibCal booking window", () => {
 
     // "No bookings are possible after Friday, November 27, 2026."
     expect(await service.bookableDates("2026-11-13")).toEqual({ first: "2026-11-13", last: "2026-11-27" });
-    // Asked of the main site's first location, Cabot, for a date four weeks on, and not of Countway.
+    // Asked of the first location, Cabot, for a date four weeks on.
     expect(asked.filter(({ url }) => url.searchParams.get("m") === "t").map(({ url }) => url.search)).toEqual([
       "?m=t&lid=2521&gid=0&capacity=0&date=2026-12-11&start=10:00&end=11:00",
     ]);
-  });
-
-  it("reads Countway's window the same way, though dates come from the main site's alone", async () => {
-    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-14T01:22:00-05:00") });
-    const countway = libcalClient(siteConfig.libcalSites[1], liveFetch());
-
-    // "No bookings are possible after Saturday, November 28, 2026": 14 days, as the main site's.
-    expect(await countway.bookingWindowDays(COUNTWAY)).toBe(14);
   });
 
   it("offers today only when LibCal's window can't be read", async () => {
@@ -513,7 +395,6 @@ describe("LibCal failures", () => {
 
     expect(libraries.map(({ name, freeNow, roomsLoaded }) => ({ name, freeNow, roomsLoaded }))).toEqual([
       { name: "Cabot Science Library", freeNow: 4, roomsLoaded: true },
-      { name: "Countway Library", freeNow: 0, roomsLoaded: true }, // its availability on the 13th isn't recorded
       { name: "Harvard Divinity School Library", freeNow: 0, roomsLoaded: true },
       { name: "Harvard-Yenching Library", freeNow: 0, roomsLoaded: true },
       { name: "Loeb Music Library", freeNow: 0, roomsLoaded: true },
@@ -586,29 +467,6 @@ describe("LibCal failures", () => {
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/16682/), expect.any(Error));
   });
 
-  it.each([
-    [
-      "Countway's site",
-      COUNTWAY_HOST,
-      [
-        "Cabot Science Library",
-        "Harvard Divinity School Library",
-        "Harvard-Yenching Library",
-        "Loeb Music Library",
-        "Tozzer Library",
-      ],
-    ],
-    ["the main site", "libcal.library.harvard.edu", ["Countway Library"]],
-  ])("lists the other site's libraries when %s's locations can't be read", async (_, host, names) => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const fetchFn = liveFetch(({ url }) => (url.hostname === host && url.pathname === "/r/accessible" ? 503 : undefined));
-    const { libraries, missingLibraries } = await librariesAt("2026-11-14T11:00:00-05:00", fetchFn);
-
-    expect(libraries.map((library) => library.name)).toEqual(names);
-    expect(missingLibraries).toBe(true); // so the page can say some couldn't be loaded
-    expect(error).toHaveBeenCalledWith(expect.stringContaining(host), expect.any(Error));
-  });
-
   it("fails when no LibCal site's locations can be read, so the page can say so", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchFn = liveFetch(({ url }) => (url.pathname === "/r/accessible" ? "<html>Maintenance</html>" : undefined));
@@ -657,14 +515,6 @@ describe("room details from the library feed", () => {
     expect(photos).toEqual(
       Object.fromEntries(Object.entries(MATCHES).map(([room, name]) => [room, space(feedSpaces(), name).images[0]])),
     );
-  });
-
-  it("leaves Countway's rooms with LibCal's details, as the feed has no Countway spaces", async () => {
-    const { rooms } = await roomsAt("countway-library", "2026-11-14T11:00:00-05:00");
-
-    expect(rooms).toHaveLength(17);
-    // LibCal has no floors, noise or amenities, and its stand-in picture is no photo.
-    expect(rooms.filter((room) => room.floor || room.noise || room.amenities || room.photoUrl)).toEqual([]);
   });
 
   it("gives a matched room the feed's photo, amenities, noise level and floor, and keeps LibCal's capacity", async () => {
