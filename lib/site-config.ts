@@ -22,4 +22,9 @@ export const siteConfig = {
    * minute (the asker gets the kept copy meanwhile) and a copy over 2 minutes old is never shown.
    */
   availabilityCacheLife: { stale: 60, revalidate: 60, expire: 120 },
+  /**
+   * How often an open, visible page re-renders itself from the server, in seconds. Each refresh reads the cache
+   * above, so however many pages are open LibCal is still asked at most once a minute per library and date.
+   */
+  refreshInterval: 60,
 };

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { RoomGrid } from "@/components/room-grid";
@@ -14,9 +15,12 @@ import { parseSortFilter, sortAndFilter } from "@/lib/sort-filter";
 
 export default function LibraryPage({ params, searchParams }: PageProps<"/library/[slug]">) {
   return (
-    <Suspense fallback={<p className="text-muted">Loading rooms…</p>}>
-      <Library params={params} searchParams={searchParams} />
-    </Suspense>
+    <>
+      <AutoRefresh />
+      <Suspense fallback={<p className="text-muted">Loading rooms…</p>}>
+        <Library params={params} searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }
 

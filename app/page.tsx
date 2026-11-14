@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { LibraryBrowser } from "@/components/library-browser";
@@ -9,9 +10,12 @@ import { parseFilters } from "@/lib/filters";
 
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
-    <Suspense fallback={<p className="text-muted">Loading libraries…</p>}>
-      <Libraries searchParams={searchParams} />
-    </Suspense>
+    <>
+      <AutoRefresh />
+      <Suspense fallback={<p className="text-muted">Loading libraries…</p>}>
+        <Libraries searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }
 
