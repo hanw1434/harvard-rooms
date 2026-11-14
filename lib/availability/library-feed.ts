@@ -13,6 +13,22 @@ const SPACES_URL = "https://library.harvard.edu/api/v1/rooms?_format=json";
 // two weeks plus a week of looking ahead for when a library next opens.
 const HOURS_URL = "https://libcal.library.harvard.edu/widget/hours/grid?iid=4167&format=json&weeks=5&systemTime=0";
 
+/**
+ * Libraries with LibCal rooms that the feed doesn't list (it has Find a Space's libraries), each with its place and
+ * the LibCal hours location its hours come from. Countway's coordinates are OpenStreetMap's for its building.
+ * shortcut: written here because the feed has no Countway; take its place from the feed if the feed lists it.
+ */
+const UNLISTED: (SourceLibrary & { hoursLid: number })[] = [
+  {
+    slug: "countway-library", // siteConfig's Countway site is this library
+    name: "Countway Library",
+    lat: 42.335138,
+    lng: -71.10367,
+    address: "10 Shattuck Street, Boston, MA 02115",
+    hoursLid: 8216, // "Countway Library" in LibCal's hours
+  },
+];
+
 /** What the places part needs, as plain data so Next.js can cache it. */
 export type LibraryFeed = {
   libraries: SourceLibrary[];
@@ -110,6 +126,10 @@ function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] 
     feed.hours[slug] = { ...hoursByDate(later), ...hoursByDate(location) };
   }
   if (!feed.libraries.length) throw new Error("No libraries in the library feed");
+  for (const { hoursLid, ...library } of UNLISTED) {
+    feed.libraries.push(library);
+    feed.hours[library.slug] = hoursByDate(grid.locations.find((l) => l.lid === hoursLid));
+  }
   return feed;
 }
 

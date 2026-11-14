@@ -8,6 +8,15 @@ export const siteConfig = {
    * otherwise; tests always use fake.
    */
   dataSource: process.env.DATA_SOURCE ?? (process.env.NODE_ENV === "production" ? "live" : "fake"),
+  /**
+   * The LibCal sites rooms are booked on. The main one names its locations as the library feed names libraries, and
+   * its booking window is the date picker's. Countway's own site has one location, "Countway Study Rooms", which is
+   * the library `library` (by slug).
+   */
+  libcalSites: [
+    { base: "https://libcal.library.harvard.edu" },
+    { base: "https://libcal.countway.harvard.edu", library: "countway-library" },
+  ],
   /** How long the server keeps the library feed (and its hours): a Next.js cacheLife profile, "days" is a day. */
   libraryFeedCacheLife: "days" as const,
   /** How long the server keeps the library feed when its rooms couldn't be read and there's no good copy of them. */
