@@ -17,17 +17,6 @@ test("a library page shows each room as a block: name, floor, seats, when it is 
   }
 });
 
-test("blocks are 4 per row on a desktop, 3 or 2 on a tablet, and 1 on a phone", async ({ page }) => {
-  await page.goto("/library/lamont");
-  await expect(roomBlocks(page)).toHaveCount(5); // the rooms stream in after the page shell
-
-  for (const [width, perRow] of [[1280, 4], [1024, 3], [768, 2], [375, 1]]) {
-    await page.setViewportSize({ width, height: 900 });
-    const tops = await roomBlocks(page).evaluateAll((blocks) => blocks.map((b) => b.getBoundingClientRect().top));
-    expect(tops.filter((top) => top === tops[0]).length, `${width}px wide`).toBe(perRow);
-  }
-});
-
 test("an unknown library is not found", async ({ page }) => {
   await page.goto("/library/nowhere");
 

@@ -109,7 +109,13 @@ function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; 
           </svg>
         </button>
       </div>
-      <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 pb-6">
+      {/* A named tab stop, so a keyboard can scroll it: it holds no link or button. Its ring is inset to stay in view. */}
+      <div
+        role="region"
+        aria-label="Room details"
+        tabIndex={0}
+        className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-6 pb-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+      >
         {room.photoUrl && (
           // A plain <img>: photos come from LibCal and the library feed, which next/image would need configured.
           // eslint-disable-next-line @next/next/no-img-element

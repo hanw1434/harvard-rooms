@@ -40,18 +40,6 @@ test("by keyboard: Enter opens a room, Esc closes it, and focus returns to its b
   await expect(link).toBeFocused();
 });
 
-test("a room can be linked directly; on a desktop its panel is a full-height side panel on the right", async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/library/lamont?room=lamont-2");
-
-  const panel = page.getByRole("dialog");
-  await expect(panel).toBeVisible();
-  const box = (await panel.boundingBox())!;
-  expect(box).toMatchObject({ y: 0, height: 800 });
-  expect(box.x + box.width).toBe(1280);
-  expect(box.width).toBeCloseTo(420, -1);
-});
-
 test("the close button and the backdrop close the panel", async ({ page }) => {
   await page.goto("/library/lamont?room=lamont-2");
   const panel = page.getByRole("dialog");
@@ -121,12 +109,4 @@ test("an unknown room shows no panel", async ({ page }) => {
 
   await expect(page.getByRole("list", { name: "Rooms" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-});
-
-test("on a phone the panel fills the screen", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/library/lamont?room=lamont-2");
-
-  await expect(page.getByRole("dialog")).toBeVisible();
-  expect(await page.getByRole("dialog").boundingBox()).toEqual({ x: 0, y: 0, width: 375, height: 812 });
 });

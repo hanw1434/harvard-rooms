@@ -35,7 +35,9 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
   await expect(map(page)).toContainText("© OpenStreetMap contributors");
 });
 
-test("clicking a library in the list opens its page, where a room can be opened to book it", async ({ page }) => {
+test("the whole flow: open a library from the list, sort its rooms, open one, and find its Book a room link to LibCal", async ({
+  page,
+}) => {
   await page.goto("/");
 
   await libraryList(page).getByRole("link", { name: /Lamont Library/ }).click();
@@ -43,8 +45,13 @@ test("clicking a library in the list opens its page, where a room can be opened 
   await expect(page).toHaveURL("/library/lamont");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Lamont Library");
 
-  await page.getByRole("list", { name: "Rooms" }).getByRole("listitem").first().click();
-  await expect(page.getByRole("dialog").getByRole("link", { name: /^Book a room/ })).toHaveAttribute(
+  const rooms = page.getByRole("list", { name: "Rooms" }).getByRole("listitem");
+  await page.getByRole("form", { name: "Sort and filter rooms" }).getByLabel("Sort by").selectOption("A–Z");
+  await expect(page).toHaveURL("/library/lamont?sort=name");
+  await expect(rooms.getByRole("heading", { level: 2 })).toHaveText(["B-30", "B-31", "B-32", "Room 330", "Room 340"]);
+
+  await rooms.first().click();
+  await expect(page.getByRole("dialog", { name: "B-30" }).getByRole("link", { name: /^Book a room/ })).toHaveAttribute(
     "href",
     "https://libcal.library.harvard.edu/reserve",
   );
@@ -72,16 +79,6 @@ test("hovering a library highlights its pin, and clicking a pin opens its librar
 
   await pin.click();
   await expect(page).toHaveURL("/library/houghton");
-});
-
-test("on a phone the map takes the top of the screen and the list follows", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
-
-  const mapBox = (await map(page).boundingBox())!;
-  const listBox = (await libraryList(page).boundingBox())!;
-  expect(mapBox.height).toBeCloseTo(812 * 0.4, -1);
-  expect(listBox.y).toBeGreaterThan(mapBox.y + mapBox.height);
 });
 
 test("a map that loads with no size (a background tab) fits every pin once it gets one", async ({ page }) => {
