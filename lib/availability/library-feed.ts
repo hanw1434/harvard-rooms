@@ -154,7 +154,10 @@ function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): Library
   for (const space of results.items) {
     const slug = slugs[space.library];
     if (!slug) continue; // a library the feed doesn't list, so no LibCal room can be in it
-    const access = !space.reservable ? "walk-in" : space.booking_link ? "book-elsewhere" : "ask-staff";
+    // The feed is outside data: a link that isn't an absolute http(s) address is no link.
+    const link = space.booking_link;
+    const bookingUrl = link && URL.canParse(link) && /^https?:$/.test(new URL(link).protocol) ? link : undefined;
+    const access = !space.reservable ? "walk-in" : bookingUrl ? "book-elsewhere" : "ask-staff";
     (spaces[slug] ??= []).push({
       id: space.id,
       name: space.name.trim(),
@@ -166,7 +169,7 @@ function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): Library
       photoUrl: space.images[0],
       description: paragraphs(space.what_you_need_to_know ?? "") || undefined,
       access,
-      bookingUrl: access === "book-elsewhere" ? space.booking_link! : undefined,
+      bookingUrl: access === "book-elsewhere" ? bookingUrl : undefined,
     });
   }
   return spaces;
@@ -233,7 +236,11 @@ const ROOM_TYPES = ["Group Study Room", "Independent Study Room"];
 
 /** The rooms of a library not on LibCal: its spaces that are rooms, which have no slots. */
 const feedRooms = (spaces: Space[] = []): SourceRoom[] =>
-  spaces.filter((space) => ROOM_TYPES.includes(space.type)).map((space) => ({ ...space, slots: [] }));
+  spaces
+    // shortcut: a room whose seats aren't a positive whole number (none, "6-8") is skipped, as the group size filter
+    // needs one; read ranges or show "seats unknown" if a room the feed lists that way should appear.
+    .filter((space) => ROOM_TYPES.includes(space.type) && Number.isInteger(space.capacity) && space.capacity > 0)
+    .map((space) => ({ ...space, slots: [] }));
 
 /**
  * The places part of a Source, from a library feed loader: the feed's libraries that are LibCal locations with rooms,

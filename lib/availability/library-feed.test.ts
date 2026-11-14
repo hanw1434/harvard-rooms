@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fakeRooms } from "./fake-source";
-import { feedPlaces, libraryFeedLoader } from "./library-feed";
+import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
 import { createAvailabilityService, newYorkNow } from "./service";
 
 // Real responses recorded on Friday 13 November 2026 (the week of Sunday 8 November):
@@ -174,6 +174,44 @@ describe("library feed: when a fetch fails", () => {
   it("fails when no fetch has worked yet, so the page can say so", async () => {
     await expect(listAt(feedFetch({ libraries: 503 }), "2026-11-13T14:37:00-05:00")).rejects.toThrow(/503/);
     await expect(listAt(feedFetch({ hours: "<html>" }), "2026-11-13T14:37:00-05:00")).rejects.toThrow();
+  });
+});
+
+describe("library feed: rooms not on LibCal", () => {
+  type Space = { name: string; seats: string | null; booking_link: string | null };
+
+  /** Gutman's rooms from the feed's recorded rooms, with HGSE Group Study Room (133), booked elsewhere, edited. */
+  async function gutmanRooms(edit: (room133: Space) => void) {
+    const feed = JSON.parse(recorded.rooms);
+    edit(feed.results.items.find((space: Space) => space.name === "HGSE Group Study Room (133)"));
+    const load = libraryFeedLoader(feedFetch({ rooms: JSON.stringify(feed) }));
+    return (await withFeedDetails(fakeRooms, load, onLibCal).rooms("gutman-library", "2026-11-13"))!.rooms;
+  }
+  const room133 = <T extends { name: string }>(rooms: T[]) =>
+    rooms.find((room) => room.name === "HGSE Group Study Room (133)");
+
+  it("keeps a booking link that is an absolute http(s) address", async () => {
+    expect(room133(await gutmanRooms(() => {}))).toMatchObject({
+      access: "book-elsewhere",
+      bookingUrl: "https://reservations.gse.harvard.edu/",
+    });
+  });
+
+  it.each(["reservations.gse.harvard.edu", "javascript:alert(1)", "/reservations"])(
+    "reads a reservable room whose booking link is %j as reserved through staff, with no link",
+    async (link) => {
+      const room = room133(await gutmanRooms((space) => (space.booking_link = link)));
+
+      expect(room).toMatchObject({ access: "ask-staff" });
+      expect(room!.bookingUrl).toBeUndefined();
+    },
+  );
+
+  it.each([null, "6-8", "0", "4.5"])("leaves out a room whose seats are %j, keeping the rest", async (seats) => {
+    const rooms = await gutmanRooms((space) => (space.seats = seats));
+
+    expect(room133(rooms)).toBeUndefined();
+    expect(rooms.map((room) => room.capacity)).toEqual([6, 6, 6]);
   });
 });
 
