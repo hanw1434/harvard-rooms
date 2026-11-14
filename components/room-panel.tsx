@@ -39,6 +39,7 @@ export function RoomLink({ id, children }: { id: string; children: React.ReactNo
 export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; when: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opened = useRef<string>(null); // whose link gets focus back on close
+  const openedFromPage = useRef(false); // RoomLink's history marker, read on opening: a refresh (#13) drops it
   const pressedBackdrop = useRef(false);
   const pathname = usePathname();
   const params = useSearchParams();
@@ -48,6 +49,7 @@ export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; 
   useEffect(() => {
     if (!roomId) return dialog.current?.close();
     opened.current = roomId;
+    openedFromPage.current = history.state?.roomPanel === true;
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [roomId]);
 
@@ -56,7 +58,7 @@ export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; 
   // since going back could leave the site.
   function handleClose() {
     if (params.has("room")) {
-      if (history.state?.roomPanel) history.back();
+      if (openedFromPage.current) history.back();
       else history.replaceState(null, "", withRoom(pathname, params, null));
     }
     if (opened.current) document.getElementById(linkId(opened.current))?.focus();

@@ -136,3 +136,21 @@ test("changing a filter keeps the user's zoom, and pins open libraries with the 
   await map(page).getByTitle("Tozzer Library").click();
   await expect(page).toHaveURL("/library/tozzer?size=8");
 });
+
+test("the page refreshing itself keeps the user's zoom", async ({ page }) => {
+  await page.clock.install();
+  await page.goto("/");
+  await expect(page.locator(".map-pin")).toHaveCount(8);
+  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  const fittedSpread = await pinSpread(page);
+  await map(page).getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(async () => (await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
+  const updated = page.getByText(/^Updated /);
+  const fetched = await updated.getAttribute("datetime");
+
+  await page.clock.fastForward(60_000); // a minute on: the page refreshes itself
+  await expect(updated).not.toHaveAttribute("datetime", fetched!);
+
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  expect((await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
+});

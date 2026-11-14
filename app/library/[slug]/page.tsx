@@ -2,20 +2,25 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { AutoRefresh } from "@/components/auto-refresh";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { RoomGrid } from "@/components/room-grid";
 import { SortFilterBar } from "@/components/sort-filter-bar";
 import { TodayStripKey } from "@/components/today-strip";
+import { Updated } from "@/components/updated";
 import { availability, newYorkNow } from "@/lib/availability";
 import { parseFilters } from "@/lib/filters";
 import { parseSortFilter, sortAndFilter } from "@/lib/sort-filter";
 
 export default function LibraryPage({ params, searchParams }: PageProps<"/library/[slug]">) {
   return (
-    <Suspense fallback={<p className="text-muted">Loading rooms…</p>}>
-      <Library params={params} searchParams={searchParams} />
-    </Suspense>
+    <>
+      <AutoRefresh />
+      <Suspense fallback={<p className="text-muted">Loading rooms…</p>}>
+        <Library params={params} searchParams={searchParams} />
+      </Suspense>
+    </>
   );
 }
 
@@ -24,11 +29,12 @@ const roomCount = (n: number) => `${n} ${n === 1 ? "room" : "rooms"}`;
 async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const { slug } = await params;
   await connection(); // availability is for this moment, so render per request
-  const now = newYorkNow(new Date());
+  const instant = new Date();
+  const now = newYorkNow(instant);
   const dates = await availability.bookableDates(now.date);
   const query = await searchParams;
   const filters = parseFilters(query, now, dates);
-  const { library, rooms } = (await availability.listRooms(slug, filters)) ?? notFound();
+  const { library, rooms, fetchedAt } = (await availability.listRooms(slug, filters)) ?? notFound();
   const sortFilter = parseSortFilter(query, rooms);
   const shown = sortAndFilter(rooms, sortFilter);
   const when = freeWhen(filters, now);
@@ -41,6 +47,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
       <h1 className="mt-2 text-3xl font-semibold">{library.name}</h1>
       <p className="mt-1 text-sm text-muted">{library.address}</p>
       <p className="mt-2 text-muted">{library.hours}</p>
+      <Updated fetchedAt={fetchedAt} renderedAt={instant.getTime()} />
       <div className="mt-6">
         <FilterBar {...filters} dates={dates} />
       </div>
