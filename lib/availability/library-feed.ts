@@ -152,13 +152,26 @@ function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): Library
   return spaces;
 }
 
-/** A GET that names the app as an unofficial client, gives up after 10 s, and throws on an error status. */
+/** A response with an error status. */
+export class HttpError extends Error {
+  constructor(
+    readonly url: string,
+    readonly status: number,
+  ) {
+    super(`${url} answered ${status}`);
+  }
+}
+
+/**
+ * A GET that names the app as an unofficial client, gives up after siteConfig.requestTimeout, and throws an HttpError
+ * on an error status.
+ */
 export async function request(fetchFn: typeof fetch, url: string): Promise<Response> {
   const response = await fetchFn(url, {
     headers: { "User-Agent": `${siteConfig.name.replace(/\s/g, "")}/0.1 (unofficial)` },
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(siteConfig.requestTimeout * 1000),
   });
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
+  if (!response.ok) throw new HttpError(url, response.status);
   return response;
 }
 
@@ -242,7 +255,7 @@ export function withFeedDetails(rooms: Rooms, load: () => Promise<LibraryFeed>):
     ...rooms,
     async rooms(slug, date) {
       const [result, { spaces }] = await Promise.all([rooms.rooms(slug, date), load()]);
-      return {
+      return result && {
         ...result,
         rooms: result.rooms.map((room) => {
           const space = matchSpace(room.name, slug, spaces[slug] ?? []);

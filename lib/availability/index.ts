@@ -1,22 +1,28 @@
 import "server-only";
 import { cacheLife } from "next/cache";
 import { cache } from "react";
+import { githubAlerter } from "@/lib/alerts";
 import { siteConfig } from "@/lib/site-config";
 import { fakeSource } from "./fake-source";
 import { cutShort, hasLibCalRooms, libcalClient, libcalRooms, type LibCal } from "./libcal";
 import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
+import { guarded, withLastGood } from "./safeguard";
 import { createAvailabilityService, type Source } from "./service";
 
 export { newYorkNow } from "./service";
 export type { LibrarySummary, Room, Slot } from "./service";
 
 const loadFeed = libraryFeedLoader();
-const sites = siteConfig.libcalSites.map((site) => libcalClient(site));
+const alert = githubAlerter({ token: process.env.ALERT_GITHUB_TOKEN });
+/** Each LibCal site's client, guarded: after a failure the site is left alone for a while, and trouble is reported. */
+const sites = siteConfig.libcalSites.map((site) => guarded(libcalClient(site), { name: site.name, alert }));
 /** A LibCal site's client by its base URL, which is what the cached calls below are keyed by. */
 const clientAt = (base: string) => sites.find((site) => site.base === base)!;
 
 // "remote" shares each cached result across serverless instances where the host provides a remote cache, and is in
-// memory elsewhere. A call that throws isn't cached, so the next request tries again.
+// memory elsewhere. A call that throws isn't cached: the next request calls again, and a guarded site answers at once
+// without asking LibCal until its back-off is over. An entry whose refresh throws is kept until it expires: a day's
+// for a week, a minute's availability for 2 minutes, after which withLastGood shows the last good copy, marked stale.
 
 /** The library feed, fetched at most once per cache lifetime; a failed refresh keeps the last good copy. */
 async function cachedFeed() {
@@ -66,14 +72,19 @@ const perRequest = {
   availability: cache(cachedAvailability),
 };
 
-/** Each site's client, cached: its calls are cached, and fail, apart from the other site's. */
-const cachedSites: LibCal[] = sites.map(({ base }) => ({
-  base,
-  locations: () => perRequest.locations(base),
-  rooms: (lid) => perRequest.rooms(base, lid),
-  bookingWindowDays: (lid) => perRequest.bookingWindowDays(base, lid),
-  availability: (lid, date) => perRequest.availability(base, lid, date),
-}));
+/**
+ * Each site's client, cached: its calls are cached, and fail, apart from the other site's. Its last good availability
+ * is kept outside the cache, from every result read, so it outlives the cache entry.
+ */
+const cachedSites: LibCal[] = sites.map(({ base }) =>
+  withLastGood({
+    base,
+    locations: () => perRequest.locations(base),
+    rooms: (lid) => perRequest.rooms(base, lid),
+    bookingWindowDays: (lid) => perRequest.bookingWindowDays(base, lid),
+    availability: (lid, date) => perRequest.availability(base, lid, date),
+  }),
+);
 
 const feed = cache(cachedFeed);
 

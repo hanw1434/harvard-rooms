@@ -180,7 +180,7 @@ export const fakePlaces: Places = {
 };
 
 /** Made-up rooms and bookings for any library, fake or from the library feed. */
-export const fakeRooms: Rooms = {
+export const fakeRooms = {
   async rooms(slug, date) {
     const rooms = roomsOf(slug).map(([name, capacity, type, description], i) => {
       const id = `${slug}-${i + 1}`;
@@ -207,6 +207,10 @@ export const fakeRooms: Rooms = {
   async bookingWindowDays() {
     return 14;
   },
-};
 
-export const fakeSource: Source = { ...fakePlaces, ...fakeRooms };
+  async missingLibraries() {
+    return false;
+  },
+} satisfies Rooms;
+
+export const fakeSource = { ...fakePlaces, ...fakeRooms } satisfies Source;

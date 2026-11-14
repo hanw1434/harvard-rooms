@@ -9,12 +9,22 @@ import { newYorkNow, type Rooms, type SourceRoom } from "./service";
 /** A LibCal site (see siteConfig.libcalSites): its address, and the library (slug) its locations are, if one. */
 export type LibCalSite = { base: string; library?: string };
 
+/** A LibCal page that isn't as the parser expects: LibCal's format has changed. */
+export class FormatError extends Error {
+  constructor(url: string, cause: unknown) {
+    super(`${url} couldn't be read: ${cause instanceof Error ? cause.message : cause}`, { cause });
+  }
+}
+
 /** A LibCal location: its id, and the slug of its name (the same as the library feed's for the same name). */
 type LibCalLocation = { lid: number; slug: string };
 /** A room as LibCal lists it; its slots and booking link depend on the date. */
 type LibCalRoom = Omit<SourceRoom, "slots" | "bookingUrl">;
-/** A location's free slot start times on a date by room id, and when they were fetched (ISO instant). */
-type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string };
+/**
+ * A location's free slot start times on a date by room id, and when they were fetched (ISO instant); `stale` when
+ * they couldn't be refreshed, so this is the last good copy (see `withLastGood` in safeguard.ts).
+ */
+export type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string; stale?: boolean };
 
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
@@ -120,14 +130,22 @@ const DAY = Array.from({ length: 96 }, (_, i) => toTime(i * 15));
 
 /** A LibCal site's public pages, each fetched and read as plain data. No Referer or other borrowed header is sent. */
 export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetch = fetch) {
-  const text = async (url: string) => (await request(fetchFn, url)).text();
+  /** A page read by `parse`; a page it can't read throws a FormatError. */
+  async function read<T>(url: string, parse: (html: string) => T): Promise<T> {
+    const html = await (await request(fetchFn, url)).text();
+    try {
+      return parse(html);
+    } catch (error) {
+      throw new FormatError(url, error);
+    }
+  }
 
   return {
     base,
 
     /** Every location on the booking pages, in LibCal's order; each is its site's library when the site has one. */
     async locations() {
-      const locations = parseLocations(await text(`${base}/r/accessible`));
+      const locations = await read(`${base}/r/accessible`, parseLocations);
       // shortcut: such a site has one location; if it gets more, all are the library but only the first one's rooms
       // show, so merge their rooms then.
       return library ? locations.map((location) => ({ ...location, slug: library })) : locations;
@@ -138,12 +156,12 @@ export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetc
      * page can't be read, the description stays cut short (see `cutShort`), and index.ts keeps such a list briefly.
      */
     async rooms(lid: number): Promise<LibCalRoom[]> {
-      const rooms = parseRooms(await text(`${base}/r/search?m=s&lid=${lid}&gid=0&capacity=0`), base);
+      const rooms = await read(`${base}/r/search?m=s&lid=${lid}&gid=0&capacity=0`, (html) => parseRooms(html, base));
       return Promise.all(
         rooms.map(async (room) => {
           if (!cutShort(room)) return room;
           try {
-            return { ...room, description: parseDescription(await text(`${base}/space/${room.id}`)) || undefined };
+            return { ...room, description: (await read(`${base}/space/${room.id}`, parseDescription)) || undefined };
           } catch (error) {
             console.error(`Couldn't read room ${room.id}'s page on LibCal; using its cut-off description.`, error);
             return room;
@@ -156,21 +174,21 @@ export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetc
     async bookingWindowDays(lid: number): Promise<number> {
       const today = newYorkNow(new Date()).date;
       // shortcut: a window of 4 weeks or more (none so far) reads as unreadable; ask further out if one appears.
-      const html = await text(
-        `${base}/r/search?m=t&lid=${lid}&gid=0&capacity=0&date=${addDays(today, 28)}&start=10:00&end=11:00`,
-      );
-      // "… No bookings are possible after Friday, November 27, 2026."
-      const [, month, day, year] = /No bookings are possible after \w+, (\w+) (\d{1,2}), (\d{4})/.exec(html) ?? [];
-      if (!MONTHS.includes(month)) throw new Error("Unreadable booking window in LibCal's page");
-      const last = Date.UTC(Number(year), MONTHS.indexOf(month), Number(day));
+      const url = `${base}/r/search?m=t&lid=${lid}&gid=0&capacity=0&date=${addDays(today, 28)}&start=10:00&end=11:00`;
+      const last = await read(url, (html) => {
+        // "… No bookings are possible after Friday, November 27, 2026."
+        const [, month, day, year] = /No bookings are possible after \w+, (\w+) (\d{1,2}), (\d{4})/.exec(html) ?? [];
+        if (!MONTHS.includes(month)) throw new Error("Unreadable booking window in LibCal's page");
+        return Date.UTC(Number(year), MONTHS.indexOf(month), Number(day));
+      });
       return Math.round((last - Date.parse(today)) / 86_400_000);
     },
 
     /** A location's free times on a date, from the page LibCal offers screen-reader users in place of its grid. */
     availability: async (lid: number, date: string): Promise<LibCalAvailability> => ({
-      free: parseFreeTimes(
-        await text(`${base}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=0&date=${date}`),
-        date,
+      free: await read(
+        `${base}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=0&date=${date}`,
+        (html) => parseFreeTimes(html, date),
       ),
       fetchedAt: new Date().toISOString(),
     }),
@@ -207,7 +225,7 @@ export function libcalRooms(sites: LibCal[]): Rooms {
         const location = await locationOf(sites, slug);
         if (!location) throw new Error(`No LibCal location for ${slug}`);
         const { site, lid } = location;
-        const [rooms, { free, fetchedAt }] = await Promise.all([site.rooms(lid), site.availability(lid, date)]);
+        const [rooms, { free, fetchedAt, stale }] = await Promise.all([site.rooms(lid), site.availability(lid, date)]);
         return {
           rooms: rooms.map((room) => ({
             ...room,
@@ -218,14 +236,18 @@ export function libcalRooms(sites: LibCal[]): Rooms {
             slots: DAY.map((start) => ({ start, free: free[room.id]?.includes(start) ?? false })),
           })),
           fetchedAt,
+          stale,
         };
       } catch (error) {
-        // One library's failure shows it with no rooms rather than breaking the page.
-        // shortcut: a failure isn't cached, so each page view asks LibCal again, and "fetched" reads as now; #14
-        // keeps the last good data and backs off.
-        console.error(`Couldn't get ${slug}'s rooms on ${date} from LibCal; showing none.`, error);
-        return { rooms: [], fetchedAt: new Date().toISOString() };
+        // One library's failure, with no good copy to fall back on, says so for it rather than breaking the page.
+        console.error(`Couldn't get ${slug}'s rooms on ${date} from LibCal; saying so.`, error);
+        return null;
       }
+    },
+
+    async missingLibraries() {
+      const read = await Promise.all(sites.map((site) => site.locations().then(() => true, () => false)));
+      return read.includes(false);
     },
 
     async bookingWindowDays() {

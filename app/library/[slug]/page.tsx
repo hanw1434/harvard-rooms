@@ -35,7 +35,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const dates = await availability.bookableDates(now.date);
   const query = await searchParams;
   const filters = parseFilters(query, now, dates);
-  const { library, rooms, fetchedAt } = (await availability.listRooms(slug, filters)) ?? notFound();
+  const { library, rooms, fetchedAt, stale } = (await availability.listRooms(slug, filters)) ?? notFound();
   const sortFilter = parseSortFilter(query, rooms);
   const shown = sortAndFilter(rooms, sortFilter);
   const when = freeWhen(filters, now);
@@ -48,7 +48,13 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
       <h1 className="mt-2 text-3xl font-semibold">{library.name}</h1>
       <p className="mt-1 text-sm text-muted">{library.address}</p>
       <p className="mt-2 text-muted">{library.hours}</p>
-      <Updated fetchedAt={fetchedAt} renderedAt={instant.getTime()} />
+      <Updated
+        fetchedAt={fetchedAt}
+        renderedAt={instant.getTime()}
+        stale={stale}
+        unloaded={library.roomsLoaded ? [] : [library.name]}
+        missingLibraries={false}
+      />
       <div className="mt-6">
         <FilterBar {...filters} dates={dates} />
       </div>
@@ -57,7 +63,11 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
       </div>
       <div className="mt-8 mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p role="status" className="font-semibold">
-          {sortFilter.filtered ? `${shown.length} of ${roomCount(rooms.length)}` : roomCount(shown.length)}
+          {!library.roomsLoaded
+            ? "Rooms couldn't be loaded"
+            : sortFilter.filtered
+              ? `${shown.length} of ${roomCount(rooms.length)}`
+              : roomCount(shown.length)}
         </p>
         <TodayStripKey />
       </div>

@@ -10,11 +10,41 @@ export function updatedLabel(age: number) {
   return minutes > 0 ? `Updated ${minutes} min ago` : "Updated just now";
 }
 
+/** What the page couldn't refresh or load, if anything (see the service's LibraryList and RoomList). */
+export type Trouble = {
+  /** Some data couldn't be refreshed, so it's a last good copy. */
+  stale: boolean;
+  /** The names of libraries whose rooms couldn't be loaded at all. */
+  unloaded: string[];
+  /** Some libraries are left out, as the LibCal site listing them couldn't be read. */
+  missingLibraries: boolean;
+};
+
 /**
- * "Updated 5 min ago" for data fetched at `fetchedAt` (ISO), counting on every 30 s. Its age is measured from when the
- * server rendered the page (`renderedAt`, epoch ms), then by the time since, so a device's wrong clock can't skew it.
+ * The page's notice when its data is stale or missing, in one line, or null: "Couldn't refresh — showing data from 5
+ * min ago", "Couldn't load rooms at Tozzer Library", "Some libraries couldn't be loaded". `age` is the oldest data's,
+ * in milliseconds.
  */
-export function Updated({ fetchedAt, renderedAt }: { fetchedAt: string; renderedAt: number }) {
+export function noticeText({ age, stale, unloaded, missingLibraries }: Trouble & { age: number }): string | null {
+  const parts = [];
+  // Stale data is at least a minute old, however the clocks differ.
+  if (stale) parts.push(`Couldn't refresh — showing data from ${Math.max(1, Math.floor(age / MINUTE))} min ago`);
+  if (unloaded.length) parts.push(`Couldn't load rooms at ${new Intl.ListFormat("en").format(unloaded)}`);
+  if (missingLibraries) parts.push("Some libraries couldn't be loaded");
+  return parts.join(" · ") || null;
+}
+
+/**
+ * "Updated 5 min ago" for data fetched at `fetchedAt` (ISO), counting on every 30 s, and under it the notice for what
+ * couldn't be refreshed or loaded. Its age is measured from when the server rendered the page (`renderedAt`, epoch
+ * ms), then by the time since, so a device's wrong clock can't skew it. With no `fetchedAt` (nothing loaded), only the
+ * notice shows.
+ */
+export function Updated({
+  fetchedAt,
+  renderedAt,
+  ...trouble
+}: { fetchedAt: string | null; renderedAt: number } & Trouble) {
   const [ticked, setTicked] = useState({ renderedAt, elapsed: 0 });
 
   useEffect(() => {
@@ -24,9 +54,16 @@ export function Updated({ fetchedAt, renderedAt }: { fetchedAt: string; rendered
   }, [renderedAt]);
 
   const elapsed = ticked.renderedAt === renderedAt ? ticked.elapsed : 0; // a refresh starts counting again
+  const age = fetchedAt ? renderedAt - Date.parse(fetchedAt) + elapsed : 0;
+  const notice = noticeText({ age, ...trouble });
   return (
-    <p className="mt-1 text-sm text-muted">
-      <time dateTime={fetchedAt}>{updatedLabel(renderedAt - Date.parse(fetchedAt) + elapsed)}</time>
-    </p>
+    <>
+      {fetchedAt && (
+        <p className="mt-1 text-sm text-muted">
+          <time dateTime={fetchedAt}>{updatedLabel(age)}</time>
+        </p>
+      )}
+      {notice && <p className="mt-1 text-sm text-muted">{notice}</p>}
+    </>
   );
 }

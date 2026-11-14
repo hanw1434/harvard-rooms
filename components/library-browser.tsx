@@ -50,9 +50,13 @@ export function LibraryBrowser({
                 <span className="block text-sm text-muted">
                   {library.open ? (
                     <>
-                      <span className={library.freeNow ? "font-semibold text-accent" : ""}>
-                        {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {when}
-                      </span>
+                      {library.roomsLoaded ? (
+                        <span className={library.freeNow ? "font-semibold text-accent" : ""}>
+                          {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {when}
+                        </span>
+                      ) : (
+                        "Rooms couldn't be loaded"
+                      )}
                       {` · ${library.hours}`}
                     </>
                   ) : (
