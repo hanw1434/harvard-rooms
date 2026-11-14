@@ -16,14 +16,37 @@ function countRefreshes(page: Page, path: string) {
   return refreshes;
 }
 
-/** Hides or shows the page as switching tabs does. */
+/**
+ * Opens the page and waits until React runs it, so its timers are set before the clock is moved: until the label is
+ * hydrated, then a few more turns for React to run its effects.
+ */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForFunction(() =>
+    Object.keys(document.querySelector("time") ?? {}).some((key) => key.startsWith("__reactFiber")),
+  );
+  for (let turn = 0; turn < 3; turn++)
+    await page.evaluate(
+      () =>
+        new Promise((done) => {
+          const channel = new MessageChannel(); // what React schedules work with; page.clock doesn't fake it
+          channel.port1.onmessage = done;
+          channel.port2.postMessage(null);
+        }),
+    );
+}
+
+/** Hides or shows the page as switching tabs does; showing it also focuses the window. */
 const setVisibility = (page: Page, state: "hidden" | "visible") =>
   page.evaluate((state) => {
     Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
     Object.defineProperty(document, "hidden", { value: state === "hidden", configurable: true });
     document.dispatchEvent(new Event("visibilitychange"));
-    if (state === "visible") window.dispatchEvent(new Event("focus")); // the window regains focus too
+    if (state === "visible") window.dispatchEvent(new Event("focus"));
   }, state);
+
+/** Focuses the window, as on coming back from another app with the page's tab still showing. */
+const focusWindow = (page: Page) => page.evaluate(() => window.dispatchEvent(new Event("focus")));
 
 test.beforeEach(async ({ page }) => {
   await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
@@ -32,36 +55,78 @@ test.beforeEach(async ({ page }) => {
 
 test("a visible page refreshes itself once a minute, and no more often", async ({ page }) => {
   const refreshes = countRefreshes(page, "/library/lamont");
-  await page.goto("/library/lamont");
+  await open(page, "/library/lamont");
   await expect(updated(page)).toHaveText("Updated just now");
   const firstFetch = await updated(page).getAttribute("datetime");
 
-  await page.clock.fastForward(50_000);
+  // runFor fires every timer due on the way, so a timer faster than a minute would show.
+  await page.clock.runFor(50_000);
   expect(refreshes.count).toBe(0);
-
-  await page.clock.fastForward(10_000);
+  await page.clock.runFor(10_000);
   await expect.poll(() => refreshes.count).toBe(1);
   // The page re-renders with newly fetched data.
   await expect(updated(page)).not.toHaveAttribute("datetime", firstFetch!);
   await expect(updated(page)).toHaveText("Updated just now");
+  const secondFetch = await updated(page).getAttribute("datetime");
 
-  await page.clock.fastForward(50_000);
+  await page.clock.runFor(50_000);
   expect(refreshes.count).toBe(1);
-  await page.clock.fastForward(10_000);
-  await expect.poll(() => refreshes.count).toBe(2);
+  await page.clock.runFor(10_000);
+  await expect(updated(page)).not.toHaveAttribute("datetime", secondFetch!);
+  expect(refreshes.count).toBe(2);
 });
 
-test("a hidden page isn't refreshed but its label keeps counting; coming back refreshes it once", async ({ page }) => {
+test("a hidden page isn't refreshed but its label keeps counting; coming back refreshes it once, then every minute", async ({
+  page,
+}) => {
   const refreshes = countRefreshes(page, "/");
-  await page.goto("/");
+  await open(page, "/");
   await expect(updated(page)).toHaveText("Updated just now");
 
   await setVisibility(page, "hidden");
-  await page.clock.fastForward("05:00");
+  await setVisibility(page, "visible"); // back within 10 s of the last refresh: nothing to do
+  await setVisibility(page, "hidden");
+  await page.clock.fastForward("05:01");
   await expect(updated(page)).toHaveText("Updated 5 min ago");
   expect(refreshes.count).toBe(0);
 
   await setVisibility(page, "visible");
+  await expect(updated(page)).toHaveText("Updated just now");
+  expect(refreshes.count).toBe(1);
+
+  await page.clock.fastForward(60_000);
+  await expect.poll(() => refreshes.count).toBe(2);
+});
+
+test("focusing the window refreshes a page whose last refresh is over 10 s old", async ({ page }) => {
+  const refreshes = countRefreshes(page, "/library/lamont");
+  await open(page, "/library/lamont");
+  await expect(updated(page)).toHaveText("Updated just now");
+  const firstFetch = await updated(page).getAttribute("datetime");
+
+  await focusWindow(page); // just loaded: nothing to do
+  await page.clock.fastForward(20_000);
+  await focusWindow(page);
+
+  await expect(updated(page)).not.toHaveAttribute("datetime", firstFetch!);
+  expect(refreshes.count).toBe(1);
+});
+
+test("an offline page doesn't try to refresh, so it isn't swapped for the browser's offline page", async ({
+  page,
+  context,
+}) => {
+  const refreshes = countRefreshes(page, "/library/lamont");
+  await open(page, "/library/lamont");
+  await expect(updated(page)).toHaveText("Updated just now");
+
+  await context.setOffline(true);
+  await page.clock.fastForward(61_000); // a second over, as fake data is fetched a moment after the page's time
+  await expect(updated(page)).toHaveText("Updated 1 min ago");
+  expect(refreshes.count).toBe(0);
+
+  await context.setOffline(false);
+  await page.clock.fastForward(60_000);
   await expect(updated(page)).toHaveText("Updated just now");
   expect(refreshes.count).toBe(1);
 });
@@ -77,7 +142,7 @@ test("a refresh keeps an open room's panel open with focus where it was, and clo
   page,
 }) => {
   await page.goto("/");
-  await page.goto("/library/lamont");
+  await open(page, "/library/lamont");
   await page.getByRole("list", { name: "Rooms" }).getByRole("listitem").first().click();
   const panel = page.getByRole("dialog");
   await expect(panel).toBeVisible();
@@ -100,7 +165,7 @@ test("a refresh keeps an open room's panel open with focus where it was, and clo
 test("a refresh keeps the sort and filters", async ({ page }) => {
   const toolbar = page.getByRole("form", { name: "Sort and filter rooms" });
   const roomNames = page.getByRole("list", { name: "Rooms" }).getByRole("heading", { level: 2 });
-  await page.goto("/library/lamont?size=2&sort=name&floor=Floor+1");
+  await open(page, "/library/lamont?size=2&sort=name&floor=Floor+1");
   await expect(roomNames).toHaveText(["B-30", "B-31"]);
 
   await refreshAfterAMinute(page);
