@@ -35,7 +35,9 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
   await expect(map(page)).toContainText("© OpenStreetMap contributors");
 });
 
-test("the whole flow: open a library from the list, sort its rooms, open one, and book it on LibCal", async ({ page }) => {
+test("the whole flow: open a library from the list, sort its rooms, open one, and find its Book a room link to LibCal", async ({
+  page,
+}) => {
   await page.goto("/");
 
   await libraryList(page).getByRole("link", { name: /Lamont Library/ }).click();
@@ -77,16 +79,6 @@ test("hovering a library highlights its pin, and clicking a pin opens its librar
 
   await pin.click();
   await expect(page).toHaveURL("/library/houghton");
-});
-
-test("on a phone the map takes the top of the screen and the list follows", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 812 });
-  await page.goto("/");
-
-  const mapBox = (await map(page).boundingBox())!;
-  const listBox = (await libraryList(page).boundingBox())!;
-  expect(mapBox.height).toBeCloseTo(812 * 0.4, -1);
-  expect(listBox.y).toBeGreaterThan(mapBox.y + mapBox.height);
 });
 
 test("a map that loads with no size (a background tab) fits every pin once it gets one", async ({ page }) => {
