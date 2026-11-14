@@ -26,3 +26,11 @@ test("a room that can't be booked online has no block, no panel, and no type or 
   await expect(toolbar(page).getByLabel("Type").getByRole("option")).toHaveText(["All types", "Carrel", "Group study"]);
   await expect(toolbar(page).getByLabel("Floor").getByRole("option")).toHaveText(["All floors", "Floor 1", "Floor 2"]);
 });
+
+test("a room that can't be booked online has no panel even with filters that would show it", async ({ page }) => {
+  // The panel looks rooms up past the filters (#34), but never at rooms hidden for eligibility.
+  await page.goto("/library/cabot-science?room=cabot-science-5&free=1&minFree=30");
+
+  await expect(page.getByRole("status")).toHaveText(/ of 4 rooms$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});

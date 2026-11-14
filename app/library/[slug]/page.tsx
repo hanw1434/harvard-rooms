@@ -6,6 +6,7 @@ import { AutoRefresh } from "@/components/auto-refresh";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { RoomGrid } from "@/components/room-grid";
+import { RoomPanel } from "@/components/room-panel";
 import { SortFilterBar } from "@/components/sort-filter-bar";
 import { TodayStripKey } from "@/components/today-strip";
 import { Updated } from "@/components/updated";
@@ -73,6 +74,8 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
           </Link>
         </div>
       )}
+      {/* Any of the library's rooms, even one the filters hide: a refresh can stop it matching while it is open (#34). */}
+      <RoomPanel rooms={rooms} date={filters.date} when={when} />
     </>
   );
 }
