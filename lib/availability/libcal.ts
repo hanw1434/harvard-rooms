@@ -18,15 +18,24 @@ type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string };
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
 
-/** HTML as plain text: scripts, styles and tags dropped, entities decoded, white space collapsed. */
+/** HTML as plain text: tags dropped, entities decoded, white space collapsed. */
 const plain = (html: string) =>
   html
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, " ")
+    .replace(/<[^>]*>/g, " ")
     .replace(/&(?:#(\d+)|(\w+));/g, (entity, code, name) =>
       code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? entity),
     )
     .replace(/\s+/g, " ")
     .trim();
+
+/** A description's HTML as plain text, a line per paragraph, so eligibility doesn't read two as one sentence. */
+const paragraphs = (html: string) =>
+  html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
+    .split(/\n\s*\n|<br\b[^>]*>|<\/(?:p|li|div)>/i)
+    .map(plain)
+    .filter(Boolean)
+    .join("\n");
 
 /** The locations in the Location menu of LibCal's accessible booking page. */
 function parseLocations(html: string): LibCalLocation[] {
@@ -54,7 +63,7 @@ function parseRooms(html: string): LibCalRoom[] {
       const type = plain(/class="s-lc-booking-group">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "").split(" | ")[0];
       const photo = /<img[^>]*src="([^"]+)"/.exec(result)?.[1];
       // Cut short after about 250 characters, ending "...".
-      const description = plain(/class="s-lc-booking-desc">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "");
+      const description = paragraphs(/class="s-lc-booking-desc">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "");
       return {
         id,
         name: plain(name),
@@ -67,11 +76,12 @@ function parseRooms(html: string): LibCalRoom[] {
     });
 }
 
-/** A room's description in full, from the room's own page. */
+/** A room's description in full, then its features and directions, from the room's own page. */
 function parseDescription(html: string): string {
-  const section = /class="s-lc-section-description"[^>]*>\s*<h2[\s\S]*?<\/h2>([\s\S]*?)<\/div>/.exec(html)?.[1];
+  // Up to the booking grid, so a <div> within the description can't cut it short.
+  const section = /class="s-lc-section-description"[^>]*>([\s\S]*?)<div id="col1"/.exec(html)?.[1];
   if (section === undefined) throw new Error("No description in LibCal's room page");
-  return plain(section);
+  return paragraphs(section.replace(/<h2[\s\S]*?<\/h2>/gi, "")); // without the "Description" and "Directions" headings
 }
 
 const SLOT_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/; // "2026-11-13 15:30:00", New York wall-clock
@@ -111,6 +121,8 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
     /** A location's rooms, each description in full: from the room's own page when the list cuts it short. */
     async rooms(lid: number): Promise<LibCalRoom[]> {
       const rooms = parseRooms(await text(`${BASE}/r/search?m=s&lid=${lid}&gid=0&capacity=0`));
+      // shortcut: a trailing "..." is read as cut short; if LibCal marks that another way, a limit in the lost tail
+      // (as for Cabot's Media Studios) is missed, so check the fixtures for it when re-recording.
       return Promise.all(
         rooms.map(async (room) =>
           room.description?.endsWith("...")

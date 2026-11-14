@@ -33,7 +33,8 @@ export type SourceRoom = {
   amenities?: string[];
   /** How loud it may be, as the library feed says: "Silent", "Quiet", "Conversational". */
   noise?: string;
-  /** The library's description of the room, as plain text; who may book it is read from this and its type. */
+  /** The library's description of the room, as plain text with a line per paragraph; who may book it is read from
+   * this and its type. */
   description?: string;
   /** The room's LibCal booking page. */
   bookingUrl: string;
@@ -76,7 +77,7 @@ export type LibraryList = {
 };
 
 export type Room = SourceRoom & {
-  /** The school whose affiliates alone may book it ("Divinity affiliates"); null when any student can. */
+  /** The school whose affiliates alone may book it ("Divinity affiliates"); null when LibCal gives no clear signal. */
   eligibility: string | null;
   /** Free at the from-time. */
   freeNow: boolean;

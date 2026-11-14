@@ -76,7 +76,7 @@ function liveFetch(answer: (request: Request) => string | number | undefined = (
 function recordedAnswer({ url }: Request): string {
   const lid = Number(url.searchParams.get("lid"));
   const space = /^\/space\/(\d+)$/.exec(url.pathname)?.[1];
-  if (space) return recorded.spaces[space] ?? recorded.spaces[23002];
+  if (space) return recorded.spaces[space] ?? recorded.spaces[23002]; // Divinity's G57
   switch (url.pathname) {
     case "/api/v1/library/rooms":
       return recorded.feedLibraries;
@@ -176,6 +176,8 @@ describe("LibCal eligibility", () => {
     "tozzer-library",
   ];
 
+  // Six rooms cut short have no recorded page of their own (Chat Booth C, the Ice Cube, the Video Conference Room and
+  // Tozzer's three), so they read G57's stand-in here; eligibility.test.ts has real text like theirs.
   it("hides Cabot's Media Studios, which LibCal books only by a request staff approve, and shows the rest untagged", async () => {
     const lists = await Promise.all(LIBRARIES.map((slug) => roomsAt(slug, "2026-11-13T16:05:00-05:00")));
 
@@ -189,7 +191,7 @@ describe("LibCal eligibility", () => {
       (await roomsAt(slug, "2026-11-13T16:05:00-05:00")).rooms.find((room) => room.name === name)?.description;
 
     expect(await description("harvard-divinity-school-library", "Group Study Space - G57")).toBe(
-      "Whiteboard Outlets Food is not allowed in the group study rooms. Covered drinks are allowed.",
+      "Whiteboard\nOutlets\nFood is not allowed in the group study rooms.\nCovered drinks are allowed.",
     );
     // The list ends "… Genesis, Mega..."
     expect(await description("harvard-yenching-library", "Multimedia Room 202")).toMatch(
@@ -379,7 +381,7 @@ describe("LibCal failures", () => {
     ),
     "Tozzer's rooms answer with an error": ({ url }) =>
       url.searchParams.get("lid") === String(TOZZER) && url.searchParams.get("m") === "s" ? 500 : undefined,
-    // Its description is an hours widget the rooms list cuts short.
+    // Study Room A: its description is an hours widget the rooms list cuts short.
     "a Tozzer room's own page answers with an error": ({ url }) => (url.pathname === "/space/153722" ? 500 : undefined),
   };
 
