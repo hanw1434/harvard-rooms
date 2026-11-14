@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { slotRuns } from "../time";
 import { hasLibCalRooms, libcalClient, libcalRooms } from "./libcal";
-import { feedPlaces, libraryFeedLoader } from "./library-feed";
+import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
 import { createAvailabilityService, newYorkNow, type Slot } from "./service";
 
 // Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 between 3:15 and 3:50 PM with no
@@ -25,6 +25,7 @@ const FINE_ARTS = 14422;
 const recorded = {
   feedLibraries: fixture("library-feed-libraries.json"),
   feedHours: fixture("libcal-hours-grid.json"),
+  feedRooms: fixture("library-feed-rooms.json"),
   locations: fixture("libcal-locations.html"),
   window: fixture("libcal-booking-window.html"),
   rooms: {
@@ -62,6 +63,8 @@ function recordedAnswer({ url }: Request): string {
       return recorded.feedLibraries;
     case "/widget/hours/grid":
       return recorded.feedHours;
+    case "/api/v1/rooms":
+      return recorded.feedRooms;
     case "/r/accessible":
       return recorded.locations;
     case "/r/search":
@@ -75,12 +78,16 @@ function recordedAnswer({ url }: Request): string {
   throw new Error(`Unexpected request: ${url}`);
 }
 
-/** The service on live places from the library feed and live rooms from LibCal, both fetched with the given fetch. */
+/**
+ * The service on live places from the library feed and live rooms from LibCal, with details from the feed's rooms,
+ * all fetched with the given fetch.
+ */
 function serviceWith(fetchFn: typeof fetch) {
   const libcal = libcalClient(fetchFn);
+  const feed = libraryFeedLoader(fetchFn);
   return createAvailabilityService({
-    ...feedPlaces(libraryFeedLoader(fetchFn), hasLibCalRooms(libcal)),
-    ...libcalRooms(libcal),
+    ...feedPlaces(feed, hasLibCalRooms(libcal)),
+    ...withFeedDetails(libcalRooms(libcal), feed),
   });
 }
 
@@ -97,15 +104,13 @@ describe("LibCal rooms", () => {
   it("lists a library's rooms with their capacity, category and booking page for the date", async () => {
     const { rooms } = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00");
 
-    // HUNAP Carrels, also at Tozzer, is booked by the seat, so it isn't a room. LibCal has no floors.
-    expect(rooms.map((room) => room.floor)).toEqual([undefined, undefined, undefined]);
+    // HUNAP Carrels, also at Tozzer, is booked by the seat, so it isn't a room.
     expect(rooms).toMatchObject([
       {
         id: "153722",
         name: "Study Room A - Tozzer",
-        capacity: 6,
+        capacity: 6, // the feed says 4 seats, but LibCal's capacity is what a booking allows
         type: "Study Rooms",
-        photoUrl: undefined, // LibCal's stand-in picture
         bookingUrl: "https://libcal.library.harvard.edu/space/153722?date=2026-11-16",
       },
       {
@@ -113,7 +118,6 @@ describe("LibCal rooms", () => {
         name: "Study Room B - Tozzer",
         capacity: 6,
         type: "Study Rooms",
-        photoUrl: undefined,
         bookingUrl: "https://libcal.library.harvard.edu/space/153723?date=2026-11-16",
       },
       {
@@ -121,17 +125,19 @@ describe("LibCal rooms", () => {
         name: "Tozzer Library Seminar Room",
         capacity: 8,
         type: "Tozzer Library Seminar Room",
-        photoUrl: undefined,
         bookingUrl: "https://libcal.library.harvard.edu/space/166340?date=2026-11-16",
       },
     ]);
   });
 
-  it("takes each room's thumbnail as its photo", async () => {
-    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00");
+  it("keeps LibCal's thumbnails, and has no floors, noise or amenities, when the feed's rooms are down", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const feedRoomsDown = liveFetch(({ url }) => (url.pathname === "/api/v1/rooms" ? 503 : undefined));
+    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00", feedRoomsDown);
     const photo = (name: string) => rooms.find((room) => room.name === name)?.photoUrl;
 
     expect(rooms).toHaveLength(19);
+    expect(rooms.filter((room) => room.floor || room.noise || room.amenities)).toEqual([]); // LibCal has none
     expect(photo("Chat Booth A (Room #LL00.10)")).toBe(
       "https://libapps.s3.amazonaws.com/customers/61/images/cabot-ll00.30-chatc-01_0.jpg", // given as "//libapps…"
     );
@@ -329,5 +335,128 @@ describe("LibCal failures", () => {
     const fetchFn = liveFetch(({ url }) => (url.pathname === "/r/accessible" ? "<html>Maintenance</html>" : undefined));
 
     await expect(librariesAt("2026-11-13T16:05:00-05:00", fetchFn)).rejects.toThrow(/locations/);
+  });
+});
+
+/** A space in the library feed's rooms, as much as these tests use. */
+type FeedSpace = { name: string; library: string; images: string[] };
+const feedSpaces = (): FeedSpace[] => JSON.parse(recorded.feedRooms).results.items;
+/** The space of that name (some names end in a space). */
+const space = (spaces: FeedSpace[], name: string) => spaces.find((s) => s.name.trim() === name)!;
+
+describe("room details from the library feed", () => {
+  // Each LibCal room recorded (Cabot's and Tozzer's) and the feed space it is, by name.
+  const MATCHES = {
+    "Chat Booth A (Room #LL00.10)": "Cabot LL00.10 — Chat Booth A",
+    "Chat Booth B (Room #LL00.20)": "Cabot LL00.20 — Chat Booth B",
+    "Chat Booth C (Room #LL00.30)": "Cabot LL00.30 — Chat Booth C",
+    "Group Study Room (Room #L202)": "Cabot L202 — Group Study Room",
+    "Group Study Room (Room #L210)": "Cabot L210 — Group Study Room",
+    "Group Study Room (Room #L211)": "Cabot L211 — Group Study Room",
+    "Group Study Room (Room #L212)": "Cabot L212 — Group Study Room",
+    "Group Study Room (Room #L213)": "Cabot L213 — Group Study Room",
+    "Group Study Room (Room #L214)": "Cabot L214 — Group Study Room",
+    "Group Study Room (Room #LL05)": "Cabot LL05 — Group Study Room",
+    "Group Study Room (Room #LL06)": "Cabot LL06 — Group Study Room",
+    "Group Study Room (Room #LL07)": "Cabot LL07 — Group Study Room",
+    "Group Study Room (Room #LL08)": "Cabot LL08 — Group Study Room",
+    "Group Study Room (Room #LL09)": "Cabot LL09 — Group Study Room",
+    "Group Study Room (Room #LL10)": "Cabot LL10 — Group Study Room",
+    "Ice Cube (Room #103)": "Cabot L103 - The Ice Cube", // 103 is L103, the only room numbered 103
+    "Media Studio A (Room #LL01)": "Cabot LL01 — Media Studio A",
+    "Media Studio B (Room #LL02)": "Cabot LL02 - Media Studio B",
+    "Video Conference Room (Room #L107)": "Cabot L107 — Video Conference Room",
+    "Study Room A - Tozzer": "Tozzer Study Room A", // no room numbers, so by name
+    "Study Room B - Tozzer": "Tozzer Study Room B",
+    "Tozzer Library Seminar Room": "Tozzer Seminar Room",
+  };
+
+  it("matches every recorded LibCal room to the feed space in its library with the same name or room number", async () => {
+    const cabot = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00");
+    const tozzer = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00");
+    const photos = Object.fromEntries([...cabot.rooms, ...tozzer.rooms].map((room) => [room.name, room.photoUrl]));
+
+    expect(photos).toEqual(
+      Object.fromEntries(Object.entries(MATCHES).map(([room, name]) => [room, space(feedSpaces(), name).images[0]])),
+    );
+  });
+
+  it("gives a matched room the feed's photo, amenities, noise level and floor, and keeps LibCal's capacity", async () => {
+    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00");
+
+    expect(rooms.find((room) => room.name === "Group Study Room (Room #L202)")).toMatchObject({
+      capacity: 4,
+      type: "Cabot Library Group Study Rooms", // LibCal's category
+      floor: "Second Floor",
+      noise: "Conversational", // noise level 2
+      amenities: ["Tech loan", "Cafe onsite", "Standing desks", "Single stall restrooms"],
+      photoUrl:
+        "https://library.harvard.edu/sites/default/files/spacefinder/rooms/2018-04/Cabot%20L202%20-%20Inside%20View.jpg",
+    });
+  });
+
+  /** A fetch that answers the feed's rooms with the recorded ones, edited. */
+  const editedFeedRooms = (edit: (spaces: FeedSpace[]) => void) => {
+    const spaces = feedSpaces();
+    edit(spaces);
+    const body = JSON.stringify({ results: { items: spaces } });
+    return liveFetch(({ url }) => (url.pathname === "/api/v1/rooms" ? body : undefined));
+  };
+
+  it("keeps LibCal's thumbnail for a matched room whose feed space has no photo", async () => {
+    const fetchFn = editedFeedRooms((spaces) => (space(spaces, "Cabot LL00.10 — Chat Booth A").images = []));
+    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00", fetchFn);
+
+    expect(rooms.find((room) => room.name === "Chat Booth A (Room #LL00.10)")).toMatchObject({
+      floor: "Lower Level",
+      photoUrl: "https://libapps.s3.amazonaws.com/customers/61/images/cabot-ll00.30-chatc-01_0.jpg",
+    });
+  });
+
+  /** A copy of a recorded feed space under another name. */
+  const copy = (name: string, as: string) => (spaces: FeedSpace[]) => void spaces.push({ ...space(spaces, name), name: as });
+  /** A recorded feed space moved to another library, by the library's feed id. */
+  const move = (name: string, library: string) => (spaces: FeedSpace[]) => void (space(spaces, name).library = library);
+  const CABOT_FEED_ID = "131";
+  const TOZZER_FEED_ID = "176";
+
+  it.each([
+    [
+      "two of Cabot's spaces have the room number L202",
+      ["cabot-science-library", "Group Study Room (Room #L202)", copy("Cabot L202 — Group Study Room", "Cabot L202 — Annex")],
+    ],
+    [
+      "two of Tozzer's spaces have every word of Study Room A's name",
+      ["tozzer-library", "Study Room A - Tozzer", copy("Tozzer Study Room A", "Tozzer Study Room A (old)")],
+    ],
+    [
+      "the only space named Tozzer Study Room A is Cabot's",
+      ["tozzer-library", "Study Room A - Tozzer", move("Tozzer Study Room A", CABOT_FEED_ID)],
+    ],
+    [
+      "the only space numbered 103 is Tozzer's",
+      ["cabot-science-library", "Ice Cube (Room #103)", move("Cabot L103 - The Ice Cube", TOZZER_FEED_ID)],
+    ],
+  ] as const)("leaves a room with LibCal's details when %s", async (_, [slug, name, edit]) => {
+    const { rooms } = await roomsAt(slug, "2026-11-16T09:00:00-05:00", editedFeedRooms(edit));
+    const room = rooms.find((r) => r.name === name)!;
+
+    expect(room).toBeDefined();
+    expect([room.floor, room.noise, room.amenities]).toEqual([undefined, undefined, undefined]);
+    expect(room.photoUrl ?? "").not.toMatch(/library\.harvard\.edu/);
+  });
+
+  it("keeps the last good copy of the feed's rooms when a later fetch fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let fetchNow = liveFetch();
+    const service = serviceWith((input, init) => fetchNow(input, init));
+    const query = { ...newYorkNow(new Date("2026-11-16T09:00:00-05:00")), size: 1 };
+    const good = await service.listRooms("tozzer-library", query);
+
+    fetchNow = liveFetch(({ url }) => (url.pathname === "/api/v1/rooms" ? "<html>Maintenance</html>" : undefined));
+    const later = await service.listRooms("tozzer-library", query);
+
+    expect(later!.rooms.map((room) => room.floor)).toEqual(["Basement", "Basement", "1st Floor"]);
+    expect(later!.rooms).toEqual(good!.rooms);
   });
 });

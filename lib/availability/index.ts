@@ -4,7 +4,7 @@ import { cache } from "react";
 import { siteConfig } from "@/lib/site-config";
 import { fakeSource } from "./fake-source";
 import { hasLibCalRooms, libcalClient, libcalRooms, type LibCal } from "./libcal";
-import { feedPlaces, libraryFeedLoader } from "./library-feed";
+import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
 import { createAvailabilityService, type Source } from "./service";
 
 export { newYorkNow } from "./service";
@@ -58,9 +58,14 @@ const cachedLibCal: LibCal = {
   availability: cache(cachedAvailability),
 };
 
+const feed = cache(cachedFeed);
+
 const sources: Record<string, Source> = {
   fake: fakeSource,
-  live: { ...feedPlaces(cache(cachedFeed), hasLibCalRooms(cachedLibCal)), ...libcalRooms(cachedLibCal) },
+  live: {
+    ...feedPlaces(feed, hasLibCalRooms(cachedLibCal)),
+    ...withFeedDetails(libcalRooms(cachedLibCal), feed),
+  },
 };
 
 const source = sources[siteConfig.dataSource];
