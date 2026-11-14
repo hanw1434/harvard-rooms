@@ -33,9 +33,18 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-8">{children}</main>
         <footer className="border-t border-border">
-          <p className="mx-auto max-w-6xl px-4 py-6 text-sm text-muted sm:px-8">
-            Unofficial — not affiliated with Harvard
-          </p>
+          <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-4 gap-y-2 px-4 py-6 text-sm text-muted sm:px-8">
+            <p>Not affiliated with Harvard</p>
+            <p>
+              Made by{" "}
+              <a
+                href="https://hanw1434.github.io/"
+                className="rounded-sm underline underline-offset-4 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent"
+              >
+                Han Wu
+              </a>
+            </p>
+          </div>
         </footer>
       </body>
     </html>

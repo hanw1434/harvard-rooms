@@ -4,13 +4,16 @@ import { expect, test, type Page } from "@playwright/test";
 // so passing these assertions means the right theme is there before first paint (no flash).
 const blockAppScripts = (page: Page) => page.route("**/_next/static/**/*.js", (route) => route.abort());
 
-test("header shows the app name, footer says unofficial", async ({ page }) => {
+test("header shows the app name, footer says unofficial and credits the maker", async ({ page }) => {
   await page.goto("/");
 
   await expect(page).toHaveTitle("Study Rooms");
   await expect(page.getByRole("banner")).toContainText("Study Rooms");
   await expect(page.getByRole("banner")).toContainText("Harvard Library study rooms · unofficial");
-  await expect(page.getByRole("contentinfo")).toHaveText("Unofficial — not affiliated with Harvard");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer).toContainText("Not affiliated with Harvard");
+  await expect(footer).toContainText("Made by Han Wu");
+  await expect(footer.getByRole("link", { name: "Han Wu" })).toHaveAttribute("href", "https://hanw1434.github.io/");
 });
 
 test("theme follows the device setting before the app loads", async ({ page }) => {
