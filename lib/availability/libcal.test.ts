@@ -421,6 +421,20 @@ describe("LibCal libraries", () => {
     });
   });
 
+  it("takes Countway's place from the library feed once the feed lists it", async () => {
+    const feed: { id: string; name: string }[] = JSON.parse(recorded.feedLibraries);
+    // Tozzer's entry standing in for Countway's.
+    feed.push({ ...feed.find((library) => library.name === "Tozzer Library")!, id: "999", name: "Countway Library" });
+    const fetchFn = liveFetch(({ url }) =>
+      url.pathname === "/api/v1/library/rooms" ? JSON.stringify(feed) : undefined,
+    );
+    const { libraries } = await librariesAt("2026-11-14T11:00:00-05:00", fetchFn);
+
+    expect(libraries.filter((library) => library.name === "Countway Library").map(({ address }) => address)).toEqual([
+      "21 Divinity Avenue, Cambridge, MA 02138",
+    ]);
+  });
+
   it("leaves out a LibCal location the library feed doesn't list, without asking for its rooms", async () => {
     const asked: Request[] = [];
     const { libraries } = await librariesAt(

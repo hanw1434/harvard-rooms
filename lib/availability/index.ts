@@ -13,7 +13,7 @@ export type { LibrarySummary, Room, Slot } from "./service";
 const loadFeed = libraryFeedLoader();
 const sites = siteConfig.libcalSites.map((site) => libcalClient(site));
 /** A LibCal site's client by its base URL, which is what the cached calls below are keyed by. */
-const site = (base: string) => sites.find((s) => s.base === base)!;
+const clientAt = (base: string) => sites.find((site) => site.base === base)!;
 
 // "remote" shares each cached result across serverless instances where the host provides a remote cache, and is in
 // memory elsewhere. A call that throws isn't cached, so the next request tries again.
@@ -33,12 +33,12 @@ async function cachedFeed() {
 async function cachedLocations(base: string) {
   "use cache: remote";
   cacheLife(siteConfig.libcalRoomListCacheLife);
-  return site(base).locations();
+  return clientAt(base).locations();
 }
 
 async function cachedRooms(base: string, lid: number) {
   "use cache: remote";
-  const rooms = await site(base).rooms(lid);
+  const rooms = await clientAt(base).rooms(lid);
   // A room whose page couldn't be read has only its cut-off description, so its page is asked for again soon.
   if (rooms.some(cutShort)) cacheLife(siteConfig.libcalRoomListRetryCacheLife);
   else cacheLife(siteConfig.libcalRoomListCacheLife);
@@ -48,14 +48,14 @@ async function cachedRooms(base: string, lid: number) {
 async function cachedBookingWindowDays(base: string, lid: number) {
   "use cache: remote";
   cacheLife(siteConfig.libcalRoomListCacheLife);
-  return site(base).bookingWindowDays(lid);
+  return clientAt(base).bookingWindowDays(lid);
 }
 
 /** One location's availability on a date: LibCal is asked at most once a minute however many people are looking. */
 async function cachedAvailability(base: string, lid: number, date: string) {
   "use cache: remote";
   cacheLife(siteConfig.availabilityCacheLife);
-  return site(base).availability(lid, date);
+  return clientAt(base).availability(lid, date);
 }
 
 // cache(): one cache lookup per request, though the service asks for the same things many times.

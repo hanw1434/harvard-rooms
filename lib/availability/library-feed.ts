@@ -16,7 +16,7 @@ const HOURS_URL = "https://libcal.library.harvard.edu/widget/hours/grid?iid=4167
 /**
  * Libraries with LibCal rooms that the feed doesn't list (it has Find a Space's libraries), each with its place and
  * the LibCal hours location its hours come from. Countway's coordinates are OpenStreetMap's for its building.
- * shortcut: written here because the feed has no Countway; take its place from the feed if the feed lists it.
+ * shortcut: written here because the feed has no Countway; if the feed lists it by another name, drop this one.
  */
 const UNLISTED: (SourceLibrary & { hoursLid: number })[] = [
   {
@@ -127,6 +127,7 @@ function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] 
   }
   if (!feed.libraries.length) throw new Error("No libraries in the library feed");
   for (const { hoursLid, ...library } of UNLISTED) {
+    if (library.slug in feed.hours) continue; // the feed lists it now
     feed.libraries.push(library);
     feed.hours[library.slug] = hoursByDate(grid.locations.find((l) => l.lid === hoursLid));
   }
