@@ -4,6 +4,7 @@
 // Dates are "YYYY-MM-DD" and times "HH:MM" (24-hour), both wall-clock in America/New_York.
 
 import { addDays, formatTime, slotOf, slotRuns, toMinutes, weekday } from "../time";
+import { eligibility } from "./eligibility";
 
 /** Opening hours on one date. A close at midnight is "24:00". */
 // shortcut: no closes after midnight (e.g. 2 AM reads as closed all day); extend if a library opens past midnight.
@@ -32,6 +33,8 @@ export type SourceRoom = {
   amenities?: string[];
   /** How loud it may be, as the library feed says: "Silent", "Quiet", "Conversational". */
   noise?: string;
+  /** The library's description of the room, as plain text; who may book it is read from this and its type. */
+  description?: string;
   /** The room's LibCal booking page. */
   bookingUrl: string;
   /** The room's bookable 15-minute slots that day, by start time. */
@@ -161,12 +164,13 @@ export function createAvailabilityService(source: Source) {
       source.rooms(library.slug, date),
     ]);
     const open = !!hours && hours.open <= from && from < hours.close;
-    const fitting = rooms
-      .filter((room) => room.capacity >= size)
-      .map((room) => {
-        const slots = withinHours(room.slots, hours);
-        return { ...room, slots, freeNow: open && slots.some((s) => s.start === fromSlot && s.free) };
-      });
+    // Rooms only faculty or staff may book, or that can't be booked online, are never shown.
+    const fitting = rooms.flatMap((room) => {
+      const { hidden, tag } = eligibility(`${room.type ?? ""}\n${room.description ?? ""}`);
+      if (hidden || room.capacity < size) return [];
+      const slots = withinHours(room.slots, hours);
+      return [{ ...room, eligibility: tag, slots, freeNow: open && slots.some((s) => s.start === fromSlot && s.free) }];
+    });
     const freeNow = fitting.filter((room) => room.freeNow).length;
     const label = open
       ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
@@ -212,7 +216,6 @@ export function createAvailabilityService(source: Source) {
           const later = room.slots.filter((s) => s.start >= fromSlot);
           return {
             ...room,
-            eligibility: null, // #11 derives this from LibCal's room and category descriptions
             nextAvailable: await nextAvailable(room, later),
             longestFree: longestFree(later, query.from),
           };

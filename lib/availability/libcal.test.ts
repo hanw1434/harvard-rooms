@@ -15,11 +15,17 @@ import { createAvailabilityService, newYorkNow, type Slot } from "./service";
 //   https://libcal.library.harvard.edu/r/accessible/availability?lid=<lid>&zone=0&gid=0&capacity=0&space=0&date=<date>
 // Three were recorded at equivalent addresses LibCal serves the same page for: the locations with
 // "?lid=2521&gid=4256", Cabot's rooms at "/r/search/cabotlibrary?…&search=", the window with date=2026-12-10.
+// Recorded later that day, between 8:20 and 8:28 PM (8 requests, at least 11 s apart): the Divinity, Yenching and
+// Loeb rooms pages, and these rooms' pages:
+// - libcal-space-<room>.html: https://libcal.library.harvard.edu/space/<room id>
 // The library feed's fixtures are listed in library-feed.test.ts.
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 
 const CABOT = 2521;
+const DIVINITY = 3541;
+const YENCHING = 14562;
 const TOZZER = 17347;
+const LOEB = 22888;
 const FINE_ARTS = 14422;
 
 const recorded = {
@@ -30,9 +36,19 @@ const recorded = {
   window: fixture("libcal-booking-window.html"),
   rooms: {
     [CABOT]: fixture("libcal-rooms-cabot.html"),
+    [DIVINITY]: fixture("libcal-rooms-divinity.html"),
+    [YENCHING]: fixture("libcal-rooms-yenching.html"),
     [TOZZER]: fixture("libcal-rooms-tozzer.html"),
+    [LOEB]: fixture("libcal-rooms-loeb.html"),
     [FINE_ARTS]: fixture("libcal-rooms-fine-arts.html"), // only seats, so no rooms
   } as Record<number, string>,
+  /** Rooms' own pages, by room id. */
+  spaces: {
+    16682: fixture("libcal-space-cabot-media-studio-a.html"),
+    16683: fixture("libcal-space-cabot-media-studio-b.html"),
+    23002: fixture("libcal-space-divinity-g57.html"),
+    133892: fixture("libcal-space-yenching-multimedia-202.html"),
+  } as Record<string, string>,
   availability: {
     [`${CABOT} 2026-11-13`]: fixture("libcal-availability-cabot-2026-11-13.html"), // at 3:48 PM
     [`${TOZZER} 2026-11-14`]: fixture("libcal-availability-tozzer-2026-11-14.html"), // Saturday: closed
@@ -45,8 +61,9 @@ type Request = { url: URL; headers: Headers };
 
 /**
  * A fetch that answers the library feed's and LibCal's URLs with the recorded responses. `answer` can give another
- * body, or an error status, for a request. Locations without a recorded rooms page get Tozzer's as a stand-in, and
- * dates without recorded availability get the closed day's page, which lists no free times.
+ * body, or an error status, for a request. Locations without a recorded rooms page get Tozzer's as a stand-in, rooms
+ * without a recorded page get Divinity's G57's, and dates without recorded availability get the closed day's page,
+ * which lists no free times.
  */
 function liveFetch(answer: (request: Request) => string | number | undefined = () => undefined): typeof fetch {
   return async (input, init) => {
@@ -58,6 +75,8 @@ function liveFetch(answer: (request: Request) => string | number | undefined = (
 
 function recordedAnswer({ url }: Request): string {
   const lid = Number(url.searchParams.get("lid"));
+  const space = /^\/space\/(\d+)$/.exec(url.pathname)?.[1];
+  if (space) return recorded.spaces[space] ?? recorded.spaces[23002];
   switch (url.pathname) {
     case "/api/v1/library/rooms":
       return recorded.feedLibraries;
@@ -136,7 +155,7 @@ describe("LibCal rooms", () => {
     const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00", feedRoomsDown);
     const photo = (name: string) => rooms.find((room) => room.name === name)?.photoUrl;
 
-    expect(rooms).toHaveLength(19);
+    expect(rooms).toHaveLength(17); // and the two Media Studios, which are hidden
     expect(rooms.filter((room) => room.floor || room.noise || room.amenities)).toEqual([]); // LibCal has none
     expect(photo("Chat Booth A (Room #LL00.10)")).toBe(
       "https://libapps.s3.amazonaws.com/customers/61/images/cabot-ll00.30-chatc-01_0.jpg", // given as "//libapps…"
@@ -145,6 +164,53 @@ describe("LibCal rooms", () => {
       "https://libapps.s3.amazonaws.com/customers/61/images/videoconference.jpg",
     );
     expect(photo("Group Study Room (Room #L202)")).toBeUndefined(); // LibCal's stand-in picture
+  });
+});
+
+describe("LibCal eligibility", () => {
+  const LIBRARIES = [
+    "cabot-science-library",
+    "harvard-divinity-school-library",
+    "harvard-yenching-library",
+    "loeb-music-library",
+    "tozzer-library",
+  ];
+
+  it("hides Cabot's Media Studios, which LibCal books only by a request staff approve, and shows the rest untagged", async () => {
+    const lists = await Promise.all(LIBRARIES.map((slug) => roomsAt(slug, "2026-11-13T16:05:00-05:00")));
+
+    expect(lists.map(({ rooms }) => rooms.length)).toEqual([17, 3, 3, 3, 3]);
+    expect(lists[0].rooms.map((room) => room.name)).not.toContainEqual(expect.stringMatching(/Media Studio/));
+    expect(new Set(lists.flatMap(({ rooms }) => rooms.map((room) => room.eligibility)))).toEqual(new Set([null]));
+  });
+
+  it("reads each room's description from the rooms list, or from the room's own page when the list cuts it short", async () => {
+    const description = async (slug: string, name: string) =>
+      (await roomsAt(slug, "2026-11-13T16:05:00-05:00")).rooms.find((room) => room.name === name)?.description;
+
+    expect(await description("harvard-divinity-school-library", "Group Study Space - G57")).toBe(
+      "Whiteboard Outlets Food is not allowed in the group study rooms. Covered drinks are allowed.",
+    );
+    // The list ends "… Genesis, Mega..."
+    expect(await description("harvard-yenching-library", "Multimedia Room 202")).toMatch(
+      /Game Boy, and GBA\. Please stop by the Circulation Desk on your way upstairs for the room key\./,
+    );
+    expect(await description("loeb-music-library", "Listening Room 1")).toBeUndefined();
+  });
+
+  it("asks for a room's own page only when the rooms list cuts its description short", async () => {
+    const asked: Request[] = [];
+    await libcalClient(liveFetch((request) => void asked.push(request))).rooms(CABOT);
+
+    // Chat Booth C, Ice Cube, the two Media Studios and the Video Conference Room, of Cabot's 19 rooms.
+    expect(asked.map(({ url }) => url.pathname)).toEqual([
+      "/r/search",
+      "/space/16715",
+      "/space/16712",
+      "/space/16682",
+      "/space/16683",
+      "/space/16680",
+    ]);
   });
 });
 
@@ -313,6 +379,8 @@ describe("LibCal failures", () => {
     ),
     "Tozzer's rooms answer with an error": ({ url }) =>
       url.searchParams.get("lid") === String(TOZZER) && url.searchParams.get("m") === "s" ? 500 : undefined,
+    // Its description is an hours widget the rooms list cuts short.
+    "a Tozzer room's own page answers with an error": ({ url }) => (url.pathname === "/space/153722" ? 500 : undefined),
   };
 
   it.each(Object.entries(failures))("shows Tozzer with no rooms, and the rest as usual, when %s", async (_, answer) => {

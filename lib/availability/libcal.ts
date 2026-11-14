@@ -18,9 +18,10 @@ type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string };
 const MONTHS = "January February March April May June July August September October November December".split(" ");
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
 
-/** HTML text as plain text: entities decoded, white space collapsed. */
+/** HTML as plain text: scripts, styles and tags dropped, entities decoded, white space collapsed. */
 const plain = (html: string) =>
   html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>|<[^>]*>/gi, " ")
     .replace(/&(?:#(\d+)|(\w+));/g, (entity, code, name) =>
       code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? entity),
     )
@@ -52,6 +53,8 @@ function parseRooms(html: string): LibCalRoom[] {
       // a zone is an area, only once a floor ("Second Floor" at Harvard-Yenching).
       const type = plain(/class="s-lc-booking-group">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "").split(" | ")[0];
       const photo = /<img[^>]*src="([^"]+)"/.exec(result)?.[1];
+      // Cut short after about 250 characters, ending "...".
+      const description = plain(/class="s-lc-booking-desc">([\s\S]*?)<\/div>/.exec(result)?.[1] ?? "");
       return {
         id,
         name: plain(name),
@@ -59,8 +62,16 @@ function parseRooms(html: string): LibCalRoom[] {
         type: type || undefined,
         // Protocol-relative ("//libapps…") made absolute; LibCal's stand-in picture is no photo.
         photoUrl: photo && !photo.endsWith("/default-space.png") ? new URL(photo, BASE).href : undefined,
+        description: description || undefined,
       };
     });
+}
+
+/** A room's description in full, from the room's own page. */
+function parseDescription(html: string): string {
+  const section = /class="s-lc-section-description"[^>]*>\s*<h2[\s\S]*?<\/h2>([\s\S]*?)<\/div>/.exec(html)?.[1];
+  if (section === undefined) throw new Error("No description in LibCal's room page");
+  return plain(section);
 }
 
 const SLOT_TIME = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/; // "2026-11-13 15:30:00", New York wall-clock
@@ -97,8 +108,17 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
     /** Every location on the booking pages, in LibCal's order. */
     locations: async () => parseLocations(await text(`${BASE}/r/accessible`)),
 
-    /** A location's rooms. */
-    rooms: async (lid: number) => parseRooms(await text(`${BASE}/r/search?m=s&lid=${lid}&gid=0&capacity=0`)),
+    /** A location's rooms, each description in full: from the room's own page when the list cuts it short. */
+    async rooms(lid: number): Promise<LibCalRoom[]> {
+      const rooms = parseRooms(await text(`${BASE}/r/search?m=s&lid=${lid}&gid=0&capacity=0`));
+      return Promise.all(
+        rooms.map(async (room) =>
+          room.description?.endsWith("...")
+            ? { ...room, description: parseDescription(await text(`${BASE}/space/${room.id}`)) || undefined }
+            : room,
+        ),
+      );
+    },
 
     /** How many days after today a location takes bookings, which LibCal says when asked for a later date. */
     async bookingWindowDays(lid: number): Promise<number> {
