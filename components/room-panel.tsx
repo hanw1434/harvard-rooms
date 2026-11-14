@@ -25,7 +25,8 @@ export function RoomLink({ id, children }: { id: string; children: React.ReactNo
       // Opening the panel changes only the URL, so skip the server round trip a navigation would make.
       onNavigate={(event) => {
         event.preventDefault();
-        history.pushState(null, "", href);
+        // The marker tells RoomPanel the entry before this one is the same page without the room (it survives reloads).
+        history.pushState({ roomPanel: true }, "", href);
       }}
       className="outline-none after:absolute after:inset-0 after:rounded-lg hover:text-accent focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent"
     >
@@ -50,9 +51,14 @@ export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; 
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [roomId]);
 
-  // Esc, the close button, the backdrop, or Back. Replacing (as #6 decided) leaves the page's URL in history twice.
+  // Esc, the close button, the backdrop, or Back (which has already dropped `room`). If RoomLink opened the panel,
+  // go back so the page isn't left in history twice (#23); if the URL was loaded with `room`, replace it as #6 did,
+  // since going back could leave the site.
   function handleClose() {
-    if (params.has("room")) history.replaceState(null, "", withRoom(pathname, params, null));
+    if (params.has("room")) {
+      if (history.state?.roomPanel) history.back();
+      else history.replaceState(null, "", withRoom(pathname, params, null));
+    }
     if (opened.current) document.getElementById(linkId(opened.current))?.focus();
   }
 

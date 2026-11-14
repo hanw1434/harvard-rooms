@@ -76,6 +76,45 @@ test("the close button and the backdrop close the panel", async ({ page }) => {
   await expect(page).toHaveURL("/library/lamont");
 });
 
+test("closing a room opened from the page leaves no extra history entry; Back then leaves the library", async ({ page }) => {
+  // Keep browser tests off OpenStreetMap's tile servers; the map works without its tiles.
+  await page.route("https://tile.openstreetmap.org/**", (route) => route.abort());
+  await page.goto("/");
+  await page.goto("/library/lamont");
+  await firstBlock(page).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL("/library/lamont");
+
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+});
+
+test("closing a room linked directly stays on the page and keeps the other params", async ({ page }) => {
+  await page.goto("/library/lamont?room=lamont-2&size=2");
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL("/library/lamont?size=2");
+  await expect(page.getByRole("list", { name: "Rooms" })).toBeVisible();
+});
+
+test("Back closes a room opened from the page", async ({ page }) => {
+  await page.goto("/library/lamont?size=2");
+  await firstBlock(page).click();
+  const panel = page.getByRole("dialog");
+  await expect(panel).toBeVisible();
+
+  await page.goBack();
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL("/library/lamont?size=2");
+});
+
 test("an unknown room shows no panel", async ({ page }) => {
   await page.goto("/library/lamont?room=nowhere");
 
