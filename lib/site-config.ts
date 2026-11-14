@@ -47,7 +47,8 @@ export const siteConfig = {
   libcalRoomListRetryCacheLife: "minutes" as const,
   /**
    * How long the server keeps one library's availability on one date, in seconds: LibCal is asked again after a
-   * minute (the asker gets the kept copy meanwhile) and a copy over 2 minutes old is never shown.
+   * minute (the asker gets the kept copy meanwhile) and a copy over 2 minutes old is shown only when LibCal can't be
+   * refreshed, as the last good copy, marked stale (see libcalBackoff).
    */
   availabilityCacheLife: { stale: 60, revalidate: 60, expire: 120 },
   /**

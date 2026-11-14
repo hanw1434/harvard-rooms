@@ -155,7 +155,7 @@ function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): Library
 /** A response with an error status. */
 export class HttpError extends Error {
   constructor(
-    readonly url: string,
+    url: string,
     readonly status: number,
   ) {
     super(`${url} answered ${status}`);

@@ -197,12 +197,9 @@ export function libcalClient({ base, library }: LibCalSite, fetchFn: typeof fetc
 
 export type LibCal = ReturnType<typeof libcalClient>;
 
-/**
- * The site and location that are a library (by slug), if any. A site whose locations can't be read is passed over, so
- * its trouble doesn't hide the other sites' libraries; this throws only when no site's can be read.
- */
-async function locationOf(sites: LibCal[], slug: string) {
-  const bySite = await Promise.all(
+/** Each site's locations, each with its site, or null for a site whose locations can't be read. */
+const locationsBySite = (sites: LibCal[]) =>
+  Promise.all(
     sites.map((site) =>
       site.locations().then(
         (locations) => locations.map((location) => ({ ...location, site })),
@@ -213,6 +210,13 @@ async function locationOf(sites: LibCal[], slug: string) {
       ),
     ),
   );
+
+/**
+ * The site and location that are a library (by slug), if any. A site whose locations can't be read is passed over, so
+ * its trouble doesn't hide the other sites' libraries; this throws only when no site's can be read.
+ */
+async function locationOf(sites: LibCal[], slug: string) {
+  const bySite = await locationsBySite(sites);
   if (bySite.every((locations) => !locations)) throw new Error("No LibCal site's locations could be read");
   return bySite.flatMap((locations) => locations ?? []).find((location) => location.slug === slug);
 }
@@ -245,10 +249,7 @@ export function libcalRooms(sites: LibCal[]): Rooms {
       }
     },
 
-    async missingLibraries() {
-      const read = await Promise.all(sites.map((site) => site.locations().then(() => true, () => false)));
-      return read.includes(false);
-    },
+    missingLibraries: async () => (await locationsBySite(sites)).includes(null),
 
     async bookingWindowDays() {
       try {

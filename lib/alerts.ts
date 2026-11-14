@@ -14,7 +14,7 @@ type Issue = { title: string; pull_request?: object };
  * siteConfig.alerts.repeatAfter, so a burst opens one issue. It never throws, and the token never reaches a log or an
  * issue.
  * shortcut: the once-per-kind limit is per server instance; two instances alerting at the same moment could each open
- * an issue. Close the duplicate.
+ * an issue. Keep the limit in a shared store (e.g. a KV store) if duplicates turn up.
  */
 export function githubAlerter({
   token,
@@ -61,6 +61,7 @@ export function githubAlerter({
       });
       console.log(`${title}: opened ${issue.html_url}`);
     } catch (error) {
+      handledAt.delete(title); // so the next alert of this kind tries again
       // Only the message, redacted: an error object could carry more.
       const reason = error instanceof Error ? error.message : String(error);
       console.error(redact(`${title}: couldn't open it as a GitHub issue (${reason})\n${body}`));

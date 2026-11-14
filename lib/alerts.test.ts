@@ -107,6 +107,18 @@ describe("GitHub alerts", () => {
     expect(github.requests).toHaveLength(6);
   });
 
+  it("tries again on the next alert when GitHub failed", async () => {
+    let down = true;
+    const github = fakeGitHub([], () => (down ? new Response("Unavailable", { status: 503 }) : undefined));
+    const alert = githubAlerter({ token: TOKEN, fetchFn: github.fetchFn, now: () => 0 });
+
+    await alert(ALERT);
+    down = false;
+    await alert(ALERT);
+
+    expect(github.requests.map((request) => request.method)).toEqual(["GET", "GET", "POST"]);
+  });
+
   it("only logs the alert when there's no token", async () => {
     const github = fakeGitHub();
 

@@ -43,8 +43,10 @@ export function noticeText({ age, stale, unloaded, missingLibraries }: Trouble &
 export function Updated({
   fetchedAt,
   renderedAt,
-  ...trouble
-}: { fetchedAt: string | null; renderedAt: number } & Trouble) {
+  stale,
+  unloaded = [],
+  missingLibraries = false,
+}: { fetchedAt: string | null; renderedAt: number } & Pick<Trouble, "stale"> & Partial<Trouble>) {
   const [ticked, setTicked] = useState({ renderedAt, elapsed: 0 });
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export function Updated({
 
   const elapsed = ticked.renderedAt === renderedAt ? ticked.elapsed : 0; // a refresh starts counting again
   const age = fetchedAt ? renderedAt - Date.parse(fetchedAt) + elapsed : 0;
-  const notice = noticeText({ age, ...trouble });
+  const notice = noticeText({ age, stale, unloaded, missingLibraries });
   return (
     <>
       {fetchedAt && (

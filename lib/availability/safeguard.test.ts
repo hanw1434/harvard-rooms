@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { siteConfig } from "../site-config";
-import { FormatError, type LibCal } from "./libcal";
-import { HttpError } from "./library-feed";
 import type { Alert } from "../alerts";
-import { guarded } from "./safeguard";
+import { FormatError, type LibCal, type LibCalAvailability } from "./libcal";
+import { HttpError } from "./library-feed";
+import { guarded, withLastGood } from "./safeguard";
 
 const BACKOFF = siteConfig.libcalBackoff * 1000;
 
 /**
- * A LibCal site that answers availability as `answer` says, counting the requests that reach it: an object is its
- * availability, an Error is thrown.
+ * A LibCal site that answers a location's availability as `answer` says, counting the requests that reach it: an
+ * object (or a promise of one) is its availability, an Error is thrown.
  */
-function fakeSite(answer: () => Error | { free: Record<string, string[]>; fetchedAt: string }) {
+function fakeSite(answer: (lid: number) => Error | LibCalAvailability | Promise<LibCalAvailability>) {
   const site = {
     requests: 0,
     client: {
@@ -19,9 +19,9 @@ function fakeSite(answer: () => Error | { free: Record<string, string[]>; fetche
       locations: async () => [],
       rooms: async () => [],
       bookingWindowDays: async () => 14,
-      availability: async () => {
+      availability: async (lid: number) => {
         site.requests++;
-        const result = answer();
+        const result = await answer(lid);
         if (result instanceof Error) throw result;
         return result;
       },
@@ -89,6 +89,58 @@ describe("back-off", () => {
 
     expect(errors).toHaveBeenCalledTimes(1);
     expect(errors).toHaveBeenCalledWith(expect.stringMatching(/main site/), expect.any(Error));
+  });
+
+  it("keeps backing off when a request sent before a failure comes back fine afterwards", async () => {
+    let answerSlow!: () => void;
+    const slow = new Promise<LibCalAvailability>((resolve) => (answerSlow = () => resolve(AVAILABILITY)));
+    const site = fakeSite((lid) => (lid === 1 ? slow : new HttpError("https://libcal.example.edu/x", 429)));
+    const client = guarded(site.client, { name: "main site", alert: async () => {}, now: () => 0 });
+
+    const first = client.availability(1, "2026-11-14"); // still out when…
+    await client.availability(2, "2026-11-14").catch(() => {}); // …this one is refused
+    answerSlow();
+    await first;
+
+    await expect(client.availability(3, "2026-11-14")).rejects.toThrow(/back-off/);
+    expect(site.requests).toBe(2);
+  });
+
+  it("asks again for a page it can't read only after the back-off, still asking the site for others", async () => {
+    const unreadable = new FormatError("https://libcal.example.edu/x", new Error("No availability in LibCal's page"));
+    const site = fakeSite((lid) => (lid === 1 ? unreadable : AVAILABILITY));
+    const clock = fakeClock();
+    const client = guarded(site.client, { name: "main site", alert: async () => {}, now: () => clock.now });
+
+    await expect(client.availability(1, "2026-11-14")).rejects.toThrow(FormatError);
+    await expect(client.availability(1, "2026-11-14")).rejects.toThrow(/back-off/);
+    await expect(client.availability(2, "2026-11-14")).resolves.toEqual(AVAILABILITY);
+    expect(site.requests).toBe(2);
+
+    clock.advance(BACKOFF);
+    await expect(client.availability(1, "2026-11-14")).rejects.toThrow(FormatError);
+    expect(site.requests).toBe(3);
+  });
+});
+
+describe("last good availability", () => {
+  it("keeps the last good copies of the 200 locations and dates asked for most recently", async () => {
+    let down = false;
+    const client = withLastGood(
+      fakeSite((lid) => (down ? new Error("down") : { ...AVAILABILITY, free: { [lid]: ["09:00"] } })).client,
+    );
+    for (let lid = 0; lid < 200; lid++) await client.availability(lid, "2026-11-14");
+    await client.availability(0, "2026-11-14"); // asked for again, so it's kept over 1
+    await client.availability(200, "2026-11-14");
+
+    down = true;
+    await expect(client.availability(1, "2026-11-14")).rejects.toThrow("down");
+    await expect(client.availability(0, "2026-11-14")).resolves.toEqual({
+      free: { 0: ["09:00"] },
+      fetchedAt: AVAILABILITY.fetchedAt,
+      stale: true,
+    });
+    await expect(client.availability(200, "2026-11-14")).resolves.toMatchObject({ stale: true });
   });
 });
 

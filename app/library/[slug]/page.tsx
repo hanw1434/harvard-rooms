@@ -48,13 +48,8 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
       <h1 className="mt-2 text-3xl font-semibold">{library.name}</h1>
       <p className="mt-1 text-sm text-muted">{library.address}</p>
       <p className="mt-2 text-muted">{library.hours}</p>
-      <Updated
-        fetchedAt={fetchedAt}
-        renderedAt={instant.getTime()}
-        stale={stale}
-        unloaded={library.roomsLoaded ? [] : [library.name]}
-        missingLibraries={false}
-      />
+      {/* A library whose rooms couldn't be loaded says so in place of its room count, below. */}
+      <Updated fetchedAt={fetchedAt} renderedAt={instant.getTime()} stale={stale} />
       <div className="mt-6">
         <FilterBar {...filters} dates={dates} />
       </div>
