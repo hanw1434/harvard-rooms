@@ -14,9 +14,28 @@ export const siteConfig = {
    * Rooms"; `library` is the slug of the library all of a site's locations belong to.
    */
   libcalSites: [
-    { base: "https://libcal.library.harvard.edu" },
-    { base: "https://libcal.countway.harvard.edu", library: "countway-library" },
+    { base: "https://libcal.library.harvard.edu", name: "main site" },
+    { base: "https://libcal.countway.harvard.edu", name: "Countway", library: "countway-library" },
   ],
+  /** Every request to LibCal, the library feed or GitHub gives up after this many seconds. */
+  requestTimeout: 5,
+  /**
+   * After a LibCal site fails a refresh (an error status, a refusal, a timeout or a page that can't be read), its
+   * libraries show their last good availability, marked stale, and the site is asked again only after this many
+   * seconds, by one request however many pages are open.
+   */
+  libcalBackoff: 5 * 60,
+  /** GitHub issues, labelled needs-triage, opened when LibCal has a sustained problem. */
+  alerts: {
+    /** Where issues are opened; the token is the ALERT_GITHUB_TOKEN environment variable. */
+    repo: "hanw1434/harvard-rooms",
+    label: "needs-triage",
+    /** Failed refreshes in a row (each after a back-off) before a site is reported. A page that can't be read is
+     * reported at once: LibCal's format has changed. */
+    failuresBeforeAlert: 3,
+    /** One kind of alert is handled at most once per this many seconds per server instance. */
+    repeatAfter: 60 * 60,
+  },
   /** How long the server keeps the library feed (and its hours): a Next.js cacheLife profile, "days" is a day. */
   libraryFeedCacheLife: "days" as const,
   /** How long the server keeps the library feed when its rooms couldn't be read and there's no good copy of them. */
