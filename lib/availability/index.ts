@@ -21,8 +21,11 @@ async function cachedFeed() {
   "use cache: remote";
   // shortcut: after a failed refresh the last good copy is kept for a whole lifetime; give that path a shorter
   // cacheLife if the feed proves flaky.
-  cacheLife(siteConfig.libraryFeedCacheLife);
-  return loadFeed();
+  const feed = await loadFeed();
+  // Rooms work without the feed's rooms, but with none yet (their fetch failed) it's asked again soon, not in a day.
+  if (Object.keys(feed.spaces).length) cacheLife(siteConfig.libraryFeedCacheLife);
+  else cacheLife(siteConfig.libraryFeedRetryCacheLife);
+  return feed;
 }
 
 async function cachedLocations() {

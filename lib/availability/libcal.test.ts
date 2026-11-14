@@ -415,6 +415,8 @@ describe("room details from the library feed", () => {
 
   /** A copy of a recorded feed space under another name. */
   const copy = (name: string, as: string) => (spaces: FeedSpace[]) => void spaces.push({ ...space(spaces, name), name: as });
+  /** A recorded feed space renamed. */
+  const rename = (name: string, as: string) => (spaces: FeedSpace[]) => void (space(spaces, name).name = as);
   /** A recorded feed space moved to another library, by the library's feed id. */
   const move = (name: string, library: string) => (spaces: FeedSpace[]) => void (space(spaces, name).library = library);
   const CABOT_FEED_ID = "131";
@@ -426,12 +428,20 @@ describe("room details from the library feed", () => {
       ["cabot-science-library", "Group Study Room (Room #L202)", copy("Cabot L202 — Group Study Room", "Cabot L202 — Annex")],
     ],
     [
-      "two of Tozzer's spaces have every word of Study Room A's name",
-      ["tozzer-library", "Study Room A - Tozzer", copy("Tozzer Study Room A", "Tozzer Study Room A (old)")],
+      "two of Tozzer's spaces have Study Room A's name",
+      ["tozzer-library", "Study Room A - Tozzer", copy("Tozzer Study Room A", "Study Room (A), Tozzer")],
     ],
     [
       "the only space named Tozzer Study Room A is Cabot's",
       ["tozzer-library", "Study Room A - Tozzer", move("Tozzer Study Room A", CABOT_FEED_ID)],
+    ],
+    [
+      "Cabot's only space with the digits 202 is LL202, a floor below L202",
+      ["cabot-science-library", "Group Study Room (Room #L202)", rename("Cabot L202 — Group Study Room", "Cabot LL202")],
+    ],
+    [
+      "Tozzer's only space with every word of Study Room A's name has more words",
+      ["tozzer-library", "Study Room A - Tozzer", rename("Tozzer Study Room A", "Tozzer Study Room A Annex")],
     ],
     [
       "the only space numbered 103 is Tozzer's",

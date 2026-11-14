@@ -19,11 +19,11 @@ export type LibraryFeed = {
   /** Hours by library slug, then by date; a date not listed is beyond what the feed and LibCal say. */
   hours: Record<string, Record<string, Hours | null>>;
   /** The feed's spaces (rooms, reading rooms, carrels …) by library slug; none if the feed's rooms can't be read. */
-  spaces: Record<string, FeedSpace[]>;
+  spaces: Record<string, SpaceDetails[]>;
 };
 
-/** What a feed space can add to a LibCal room. */
-type FeedSpace = Pick<SourceRoom, "name" | "floor" | "noise" | "photoUrl"> & { amenities: string[] };
+/** A feed space's name, and what it can add to the LibCal room it matches. */
+type SpaceDetails = Pick<SourceRoom, "name" | "floor" | "noise" | "photoUrl"> & { amenities: string[] };
 
 // The parts of the responses that are used.
 type LibCalDay = { date: string; times: { status: string; hours?: { from: string; to: string }[] } };
@@ -150,14 +150,12 @@ const getJson = async (fetchFn: typeof fetch, url: string) => (await request(fet
 export function libraryFeedLoader(fetchFn: typeof fetch = fetch): () => Promise<LibraryFeed> {
   let lastGood: LibraryFeed | undefined;
 
-  /** The spaces, which rooms can do without: when they can't be read, the last good ones, or none. */
+  /** The spaces, which rooms can do without: when they can't be read, the last good ones, or none yet. */
   async function loadSpaces(libraries: FeedLibrary[]) {
     try {
       return parseSpaces(await getJson(fetchFn, SPACES_URL), libraries);
     } catch (error) {
-      // shortcut: with no good copy yet, rooms go without the feed's details until the feed is next fetched (a day
-      // in index.ts); fetch the spaces on their own schedule if that proves too long.
-      console.error("Couldn't refresh the library feed's rooms; keeping the last good copy.", error);
+      console.error("Couldn't refresh the library feed's rooms; keeping the last good copy if there is one.", error);
       return lastGood?.spaces ?? {};
     }
   }
@@ -190,27 +188,28 @@ export function feedPlaces(load: () => Promise<LibraryFeed>, onLibCal: (slug: st
 
 /** A name's words: lower case, without punctuation, keeping room numbers such as "LL00.10" whole. */
 const wordsOf = (name: string): string[] => name.toLowerCase().match(/[a-z0-9]+(?:\.[0-9]+)*/g) ?? [];
-const isNumber = (word: string) => /\d/.test(word);
-/** "L103" → "103", so LibCal's "Room #103" finds the feed's "L103". */
-const digits = (word: string) => word.replace(/[a-z]/g, "");
+const hasDigit = (word: string) => /\d/.test(word);
 
 /**
  * The space in a library's part of the feed that a LibCal room is, or none. A room with a number ("Room #L202") is
- * the space with that number, or failing that the same digits; one without is the space whose name has all its words
- * but the library's own ("Study Room A - Tozzer" is "Tozzer Study Room A"). When several spaces could be, it's none.
+ * the space with that number, and a bare number ("Room #103") one with only letters before it ("L103"). A room
+ * without one is the space with the same words, less the library's own ("Study Room A - Tozzer" is "Tozzer Study
+ * Room A"). When several spaces could be, it's none.
  */
-function matchSpace(room: string, slug: string, spaces: FeedSpace[]): FeedSpace | undefined {
-  const only = (found: FeedSpace[]) => (found.length === 1 ? found[0] : undefined);
+function matchSpace(room: string, slug: string, spaces: SpaceDetails[]): SpaceDetails | undefined {
+  const only = (found: SpaceDetails[]) => (found.length === 1 ? found[0] : undefined);
   const libraryWords = wordsOf(slug);
-  const words = wordsOf(room).filter((word) => !libraryWords.includes(word));
-  const numbers = words.filter(isNumber);
+  const wordSet = (name: string) => new Set(wordsOf(name).filter((word) => !libraryWords.includes(word)));
+  const words = wordSet(room);
+  const numbers = [...words].filter(hasDigit);
   if (!numbers.length) {
-    return only(spaces.filter((space) => words.length && words.every((word) => wordsOf(space.name).includes(word))));
+    const same = (other: Set<string>) => other.size === words.size && [...words].every((word) => other.has(word));
+    return only(spaces.filter((space) => words.size && same(wordSet(space.name))));
   }
-  const numbered = (same: (a: string, b: string) => boolean) =>
+  const numbered = (same: (number: string, word: string) => boolean) =>
     spaces.filter((space) => wordsOf(space.name).some((word) => numbers.some((number) => same(number, word))));
-  const exact = numbered((a, b) => a === b);
-  return only(exact.length ? exact : numbered((a, b) => digits(a) === digits(b)));
+  const exact = numbered((number, word) => number === word);
+  return only(exact.length ? exact : numbered((number, word) => number === word.replace(/^[a-z]+/, "")));
 }
 
 /**
