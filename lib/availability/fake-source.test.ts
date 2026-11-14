@@ -51,6 +51,7 @@ describe("fake source", () => {
           type: expect.stringMatching(/^(Group study|Seminar room|Media studio|Carrel)$/),
           photoUrl: "/fake-room.svg",
           amenities: expect.arrayContaining([expect.any(String)]),
+          noise: expect.stringMatching(/^(Silent|Conversational)$/),
           bookingUrl: "https://libcal.library.harvard.edu/reserve",
         });
       }

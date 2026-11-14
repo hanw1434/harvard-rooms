@@ -10,6 +10,8 @@ export const siteConfig = {
   dataSource: process.env.DATA_SOURCE ?? (process.env.NODE_ENV === "production" ? "live" : "fake"),
   /** How long the server keeps the library feed (and its hours): a Next.js cacheLife profile, "days" is a day. */
   libraryFeedCacheLife: "days" as const,
+  /** How long the server keeps the library feed when its rooms couldn't be read and there's no good copy of them. */
+  libraryFeedRetryCacheLife: "minutes" as const,
   /** How long the server keeps LibCal's locations, their rooms and the booking window. */
   libcalRoomListCacheLife: "days" as const,
   /**

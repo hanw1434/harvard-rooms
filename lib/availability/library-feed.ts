@@ -1,11 +1,13 @@
 // Library places from Harvard Library's public JSON feed (what its Find a Space pages use): where libraries are, and
-// their hours. Which of them appear is up to LibCal (libcal.ts). Plain code with an injected fetch; index.ts caches it.
+// their hours. Which of them appear is up to LibCal (libcal.ts). The feed's spaces also give LibCal's rooms their
+// photos, amenities, noise level and floor. Plain code with an injected fetch; index.ts caches it.
 
 import { siteConfig } from "../site-config";
 import { toTime } from "../time";
-import type { Hours, Places, SourceLibrary } from "./service";
+import type { Hours, Places, Rooms, SourceLibrary, SourceRoom } from "./service";
 
 const LIBRARIES_URL = "https://library.harvard.edu/api/v1/library/rooms?_format=json";
+const SPACES_URL = "https://library.harvard.edu/api/v1/rooms?_format=json";
 // The feed has each library's hours for the current week only (Sunday to Saturday), so later dates come from the
 // JSON behind LibCal's weekly-hours widget, for the same LibCal hours locations. 5 weeks cover the date picker's
 // two weeks plus a week of looking ahead for when a library next opens.
@@ -16,7 +18,12 @@ export type LibraryFeed = {
   libraries: SourceLibrary[];
   /** Hours by library slug, then by date; a date not listed is beyond what the feed and LibCal say. */
   hours: Record<string, Record<string, Hours | null>>;
+  /** The feed's spaces (rooms, reading rooms, carrels …) by library slug; none if the feed's rooms can't be read. */
+  spaces: Record<string, SpaceDetails[]>;
 };
+
+/** A feed space's name, and what it can add to the LibCal room it matches. */
+type SpaceDetails = Pick<SourceRoom, "name" | "floor" | "noise" | "photoUrl"> & { amenities: string[] };
 
 // The parts of the responses that are used.
 type LibCalDay = { date: string; times: { status: string; hours?: { from: string; to: string }[] } };
@@ -29,6 +36,23 @@ type FeedLibrary = {
   address: Record<"address_line1" | "address_line2" | "locality" | "administrative_area" | "postal_code", string | null>;
   weeks_hours: { locations: HoursLocation[] };
 };
+type FeedSpaces = {
+  results: {
+    items: {
+      name: string;
+      /** The feed id of its library. */
+      library: string;
+      floor: string | null;
+      noise_level: string;
+      features: { name: string }[];
+      images: string[];
+    }[];
+  };
+};
+
+// shortcut: Find a Space renders its labels in the browser, so these are read off the data ("Silent Study Area" is 0,
+// "Quiet Study Area" 1, cafés and group study rooms 2); swap them for the site's words if they turn up.
+const NOISE: Record<string, string> = { "0": "Silent", "1": "Quiet", "2": "Conversational" };
 
 /** "9am" → "09:00", "5:30pm" → "17:30", "12am" → "00:00". */
 function time24(text: string): string {
@@ -61,8 +85,8 @@ export const slugOf = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] }): LibraryFeed {
-  const feed: LibraryFeed = { libraries: [], hours: {} };
+function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] }): Omit<LibraryFeed, "spaces"> {
+  const feed: Omit<LibraryFeed, "spaces"> = { libraries: [], hours: {} };
   for (const library of libraries) {
     const { latitude, longitude } = library.coordinates;
     if (typeof latitude !== "number" || typeof longitude !== "number") {
@@ -89,6 +113,24 @@ function parseFeed(libraries: FeedLibrary[], grid: { locations: HoursLocation[] 
   return feed;
 }
 
+/** The feed's spaces by the slug of their library. */
+function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): LibraryFeed["spaces"] {
+  const slugs = Object.fromEntries(libraries.map((library) => [library.id, slugOf(library.name)]));
+  const spaces: LibraryFeed["spaces"] = {};
+  for (const space of results.items) {
+    const slug = slugs[space.library];
+    if (!slug) continue; // a library the feed doesn't list, so no LibCal room can be in it
+    (spaces[slug] ??= []).push({
+      name: space.name.trim(),
+      floor: space.floor?.trim() || undefined,
+      noise: NOISE[space.noise_level],
+      amenities: space.features.map((feature) => feature.name),
+      photoUrl: space.images[0],
+    });
+  }
+  return spaces;
+}
+
 /** A GET that names the app as an unofficial client, gives up after 10 s, and throws on an error status. */
 export async function request(fetchFn: typeof fetch, url: string): Promise<Response> {
   const response = await fetchFn(url, {
@@ -107,11 +149,23 @@ const getJson = async (fetchFn: typeof fetch, url: string) => (await request(fet
  */
 export function libraryFeedLoader(fetchFn: typeof fetch = fetch): () => Promise<LibraryFeed> {
   let lastGood: LibraryFeed | undefined;
+
+  /** The spaces, which rooms can do without: when they can't be read, the last good ones, or none yet. */
+  async function loadSpaces(libraries: FeedLibrary[]) {
+    try {
+      return parseSpaces(await getJson(fetchFn, SPACES_URL), libraries);
+    } catch (error) {
+      console.error("Couldn't refresh the library feed's rooms; keeping the last good copy if there is one.", error);
+      return lastGood?.spaces ?? {};
+    }
+  }
+
   return async () => {
     try {
       // One request after another, so a failure doesn't send the rest.
       const libraries = await getJson(fetchFn, LIBRARIES_URL);
-      return (lastGood = parseFeed(libraries, await getJson(fetchFn, HOURS_URL)));
+      const feed = parseFeed(libraries, await getJson(fetchFn, HOURS_URL));
+      return (lastGood = { ...feed, spaces: await loadSpaces(libraries) });
     } catch (error) {
       if (!lastGood) throw error;
       console.error("Couldn't refresh the library feed; keeping the last good copy.", error);
@@ -129,5 +183,53 @@ export function feedPlaces(load: () => Promise<LibraryFeed>, onLibCal: (slug: st
       return libraries.filter((_, i) => listed[i]);
     },
     hours: async (slug, date) => (await load()).hours[slug]?.[date] ?? null,
+  };
+}
+
+/** A name's words: lower case, without punctuation, keeping room numbers such as "LL00.10" whole. */
+const wordsOf = (name: string): string[] => name.toLowerCase().match(/[a-z0-9]+(?:\.[0-9]+)*/g) ?? [];
+const hasDigit = (word: string) => /\d/.test(word);
+
+/**
+ * The space in a library's part of the feed that a LibCal room is, or none. A room with a number ("Room #L202") is
+ * the space with that number, and a bare number ("Room #103") one with only letters before it ("L103"). A room
+ * without one is the space with the same words, less the library's own ("Study Room A - Tozzer" is "Tozzer Study
+ * Room A"). When several spaces could be, it's none.
+ */
+function matchSpace(room: string, slug: string, spaces: SpaceDetails[]): SpaceDetails | undefined {
+  const only = (found: SpaceDetails[]) => (found.length === 1 ? found[0] : undefined);
+  const libraryWords = wordsOf(slug);
+  const wordSet = (name: string) => new Set(wordsOf(name).filter((word) => !libraryWords.includes(word)));
+  const words = wordSet(room);
+  const numbers = [...words].filter(hasDigit);
+  if (!numbers.length) {
+    const same = (other: Set<string>) => other.size === words.size && [...words].every((word) => other.has(word));
+    return only(spaces.filter((space) => words.size && same(wordSet(space.name))));
+  }
+  const numbered = (same: (number: string, word: string) => boolean) =>
+    spaces.filter((space) => wordsOf(space.name).some((word) => numbers.some((number) => same(number, word))));
+  const exact = numbered((number, word) => number === word);
+  return only(exact.length ? exact : numbered((number, word) => number === word.replace(/^[a-z]+/, "")));
+}
+
+/**
+ * A rooms part whose rooms take the photo (when it has one), amenities, noise level and floor of the feed space they
+ * match in the same library. A room that matches none keeps what LibCal says.
+ */
+export function withFeedDetails(rooms: Rooms, load: () => Promise<LibraryFeed>): Rooms {
+  return {
+    ...rooms,
+    async rooms(slug, date) {
+      const [result, { spaces }] = await Promise.all([rooms.rooms(slug, date), load()]);
+      return {
+        ...result,
+        rooms: result.rooms.map((room) => {
+          const space = matchSpace(room.name, slug, spaces[slug] ?? []);
+          if (!space) return room;
+          const { floor, noise, amenities, photoUrl } = space;
+          return { ...room, floor, noise, amenities, photoUrl: photoUrl ?? room.photoUrl };
+        }),
+      };
+    },
   };
 }

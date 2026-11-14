@@ -30,6 +30,8 @@ export type SourceRoom = {
   type?: string;
   photoUrl?: string;
   amenities?: string[];
+  /** How loud it may be, as the library feed says: "Silent", "Quiet", "Conversational". */
+  noise?: string;
   /** The room's LibCal booking page. */
   bookingUrl: string;
   /** The room's bookable 15-minute slots that day, by start time. */

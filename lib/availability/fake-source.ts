@@ -193,6 +193,7 @@ export const fakeRooms: Rooms = {
         type,
         photoUrl: "/fake-room.svg",
         amenities: AMENITIES[type],
+        noise: type === "Carrel" ? "Silent" : "Conversational",
         // A real, generic LibCal page, so no made-up room id leads to a broken one.
         bookingUrl: "https://libcal.library.harvard.edu/reserve",
         slots,

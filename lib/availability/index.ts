@@ -4,7 +4,7 @@ import { cache } from "react";
 import { siteConfig } from "@/lib/site-config";
 import { fakeSource } from "./fake-source";
 import { hasLibCalRooms, libcalClient, libcalRooms, type LibCal } from "./libcal";
-import { feedPlaces, libraryFeedLoader } from "./library-feed";
+import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
 import { createAvailabilityService, type Source } from "./service";
 
 export { newYorkNow } from "./service";
@@ -21,8 +21,11 @@ async function cachedFeed() {
   "use cache: remote";
   // shortcut: after a failed refresh the last good copy is kept for a whole lifetime; give that path a shorter
   // cacheLife if the feed proves flaky.
-  cacheLife(siteConfig.libraryFeedCacheLife);
-  return loadFeed();
+  const feed = await loadFeed();
+  // Rooms work without the feed's rooms, but with none yet (their fetch failed) it's asked again soon, not in a day.
+  if (Object.keys(feed.spaces).length) cacheLife(siteConfig.libraryFeedCacheLife);
+  else cacheLife(siteConfig.libraryFeedRetryCacheLife);
+  return feed;
 }
 
 async function cachedLocations() {
@@ -58,9 +61,14 @@ const cachedLibCal: LibCal = {
   availability: cache(cachedAvailability),
 };
 
+const feed = cache(cachedFeed);
+
 const sources: Record<string, Source> = {
   fake: fakeSource,
-  live: { ...feedPlaces(cache(cachedFeed), hasLibCalRooms(cachedLibCal)), ...libcalRooms(cachedLibCal) },
+  live: {
+    ...feedPlaces(feed, hasLibCalRooms(cachedLibCal)),
+    ...withFeedDetails(libcalRooms(cachedLibCal), feed),
+  },
 };
 
 const source = sources[siteConfig.dataSource];

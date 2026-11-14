@@ -7,11 +7,12 @@ import { createAvailabilityService, newYorkNow } from "./service";
 // Real responses recorded on Friday 13 November 2026 (the week of Sunday 8 November):
 // - https://library.harvard.edu/api/v1/library/rooms?_format=json
 // - https://libcal.library.harvard.edu/widget/hours/grid?iid=4167&format=json&weeks=5&systemTime=0
-// library-feed-rooms.json (https://library.harvard.edu/api/v1/rooms?_format=json) isn't read yet: it's for matching
-// the feed's room photos and amenities to LibCal's rooms (#10).
+// - library-feed-rooms.json: https://library.harvard.edu/api/v1/rooms?_format=json (matched to LibCal's rooms in
+//   libcal.test.ts)
 const recorded = {
   libraries: fixture("library-feed-libraries.json"),
   hours: fixture("libcal-hours-grid.json"),
+  rooms: fixture("library-feed-rooms.json"),
 };
 
 function fixture(name: string) {
@@ -25,6 +26,7 @@ afterEach(() => {
 const PATHS: Record<string, keyof typeof recorded> = {
   "/api/v1/library/rooms": "libraries",
   "/widget/hours/grid": "hours",
+  "/api/v1/rooms": "rooms",
 };
 
 /** A fetch that answers the feed's URLs with the recorded responses, or with the body or error status given. */

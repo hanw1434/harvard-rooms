@@ -13,6 +13,7 @@ test("clicking a room's block opens its panel, with a Book a room link to LibCal
   await expect(panel.getByRole("img", { name })).toBeVisible();
   await expect(panel).toContainText(/Floor \d · \d+ seats? · \w/);
   await expect(panel.getByRole("list", { name: "Amenities" }).getByRole("listitem")).not.toHaveCount(0);
+  await expect(panel.getByText(/^Noise: (Silent|Quiet|Conversational)$/)).toBeVisible();
   await expect(panel.getByRole("list", { name: "Free times" }).or(panel.getByText("Fully booked"))).toBeVisible();
   const book = panel.getByRole("link", { name: "Book a room (opens LibCal in a new tab)" });
   await expect(book).toHaveAttribute("href", "https://libcal.library.harvard.edu/reserve");
