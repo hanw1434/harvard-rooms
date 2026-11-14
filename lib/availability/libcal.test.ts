@@ -4,6 +4,7 @@ import { siteConfig } from "../site-config";
 import { slotRuns } from "../time";
 import { hasLibCalRooms, libcalClient, libcalRooms } from "./libcal";
 import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
+import { withLastGood } from "./safeguard";
 import { createAvailabilityService, newYorkNow, type Slot } from "./service";
 
 // Real responses from Harvard Library's LibCal, recorded on Friday 13 November 2026 between 3:15 and 3:50 PM with no
@@ -117,10 +118,11 @@ function recordedAnswer({ url }: Request): string {
 
 /**
  * The service on live places from the library feed and live rooms from both LibCal sites, with details from the
- * feed's rooms, all fetched with the given fetch.
+ * feed's rooms, all fetched with the given fetch, and each site's last good availability kept as in index.ts.
+ * (index.ts also guards each site, which safeguard.test.ts covers.)
  */
 function serviceWith(fetchFn: typeof fetch) {
-  const sites = siteConfig.libcalSites.map((site) => libcalClient(site, fetchFn));
+  const sites = siteConfig.libcalSites.map((site) => withLastGood(libcalClient(site, fetchFn)));
   const feed = libraryFeedLoader(fetchFn);
   return createAvailabilityService({
     ...feedPlaces(feed, hasLibCalRooms(sites)),
@@ -383,8 +385,9 @@ async function librariesAt(instant: string, fetchFn = liveFetch()) {
 
 describe("LibCal libraries", () => {
   it("lists each LibCal location with rooms, at the library feed's place for the same name", async () => {
-    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00");
+    const { libraries, missingLibraries, stale } = await librariesAt("2026-11-13T16:05:00-05:00");
 
+    expect({ missingLibraries, stale }).toEqual({ missingLibraries: false, stale: false });
     // Fine Arts books only seats. Widener's old LibCal location (14253) is no longer on LibCal's location menu,
     // and Lamont and the rest of the feed's libraries were never LibCal locations. Countway is on its own site.
     expect(libraries.map(({ slug, name, address }) => ({ slug, name, address }))).toEqual([
@@ -418,6 +421,7 @@ describe("LibCal libraries", () => {
       open: true,
       hours: "10 AM – 6 PM",
       freeNow: 16, // all but Room 242, free only 10:00–10:30
+      roomsLoaded: true,
     });
   });
 
@@ -502,21 +506,65 @@ describe("LibCal failures", () => {
       url.searchParams.get("lid") === String(TOZZER) && url.searchParams.get("m") === "s" ? 500 : undefined,
   };
 
-  it.each(Object.entries(failures))("shows Tozzer with no rooms, and the rest as usual, when %s", async (_, answer) => {
+  it.each(Object.entries(failures))("says Tozzer's rooms couldn't be loaded, and shows the rest as usual, when %s", async (_, answer) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00", liveFetch(answer));
-    const { rooms } = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00", liveFetch(answer));
+    const { libraries, fetchedAt } = await librariesAt("2026-11-13T16:05:00-05:00", liveFetch(answer));
+    const tozzer = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00", liveFetch(answer));
 
-    expect(libraries.map(({ name, freeNow }) => ({ name, freeNow }))).toEqual([
-      { name: "Cabot Science Library", freeNow: 4 },
-      { name: "Countway Library", freeNow: 0 }, // its availability on the 13th isn't recorded
-      { name: "Harvard Divinity School Library", freeNow: 0 },
-      { name: "Harvard-Yenching Library", freeNow: 0 },
-      { name: "Loeb Music Library", freeNow: 0 },
-      { name: "Tozzer Library", freeNow: 0 },
+    expect(libraries.map(({ name, freeNow, roomsLoaded }) => ({ name, freeNow, roomsLoaded }))).toEqual([
+      { name: "Cabot Science Library", freeNow: 4, roomsLoaded: true },
+      { name: "Countway Library", freeNow: 0, roomsLoaded: true }, // its availability on the 13th isn't recorded
+      { name: "Harvard Divinity School Library", freeNow: 0, roomsLoaded: true },
+      { name: "Harvard-Yenching Library", freeNow: 0, roomsLoaded: true },
+      { name: "Loeb Music Library", freeNow: 0, roomsLoaded: true },
+      { name: "Tozzer Library", freeNow: 0, roomsLoaded: false },
     ]);
-    expect(rooms).toEqual([]);
+    expect(fetchedAt).not.toBeNull(); // the others'
+    expect(tozzer).toMatchObject({ rooms: [], fetchedAt: null, stale: false, library: { roomsLoaded: false } });
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/tozzer-library/), expect.any(Error));
+  });
+
+  it("serves a library's last good availability, marked stale with when it was fetched, while LibCal fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.useFakeTimers({ toFake: ["Date"] });
+    let down = false;
+    const service = serviceWith(
+      liveFetch(({ url }) => (down && url.pathname === "/r/accessible/availability" ? 503 : undefined)),
+    );
+    const query = { ...newYorkNow(new Date("2026-11-16T09:00:00-05:00")), size: 1 };
+
+    vi.setSystemTime("2026-11-16T09:00:00-05:00");
+    const fresh = await service.listRooms("tozzer-library", query);
+    vi.setSystemTime("2026-11-16T09:07:00-05:00");
+    down = true;
+    const kept = await service.listRooms("tozzer-library", query);
+
+    expect(fresh).toMatchObject({ stale: false, fetchedAt: "2026-11-16T14:00:00.000Z" });
+    expect(kept).toMatchObject({ stale: true, fetchedAt: "2026-11-16T14:00:00.000Z", library: { roomsLoaded: true } });
+    expect(kept!.rooms).toEqual(fresh!.rooms);
+    // A library with no good copy yet says its rooms couldn't be loaded.
+    expect(await service.listRooms("cabot-science-library", query)).toMatchObject({ library: { roomsLoaded: false } });
+    vi.useRealTimers();
+  });
+
+  it("gives up on a page LibCal doesn't answer after siteConfig.requestTimeout", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    // The signal of every request, as already timed out.
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(AbortSignal.abort(new DOMException("", "TimeoutError")));
+    const hanging = liveFetch();
+    const fetchFn: typeof fetch = (input, init) =>
+      new URL(String(input)).pathname === "/r/accessible/availability"
+        ? new Promise((_, reject) => {
+            const signal = init!.signal!;
+            if (signal.aborted) reject(signal.reason);
+            signal.addEventListener("abort", () => reject(signal.reason));
+          })
+        : hanging(input, init);
+
+    const tozzer = await roomsAt("tozzer-library", "2026-11-16T09:00:00-05:00", fetchFn);
+
+    expect(timeout).toHaveBeenCalledWith(siteConfig.requestTimeout * 1000);
+    expect(tozzer).toMatchObject({ rooms: [], library: { roomsLoaded: false } });
   });
 
   it.each([
@@ -554,9 +602,10 @@ describe("LibCal failures", () => {
   ])("lists the other site's libraries when %s's locations can't be read", async (_, host, names) => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchFn = liveFetch(({ url }) => (url.hostname === host && url.pathname === "/r/accessible" ? 503 : undefined));
-    const { libraries } = await librariesAt("2026-11-14T11:00:00-05:00", fetchFn);
+    const { libraries, missingLibraries } = await librariesAt("2026-11-14T11:00:00-05:00", fetchFn);
 
     expect(libraries.map((library) => library.name)).toEqual(names);
+    expect(missingLibraries).toBe(true); // so the page can say some couldn't be loaded
     expect(error).toHaveBeenCalledWith(expect.stringContaining(host), expect.any(Error));
   });
 

@@ -40,7 +40,15 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
           libraries={list.libraries}
           search={filters.search}
           when={freeWhen(filters, now)}
-          updated={<Updated fetchedAt={list.fetchedAt} renderedAt={instant.getTime()} />}
+          updated={
+            <Updated
+              fetchedAt={list.fetchedAt}
+              renderedAt={instant.getTime()}
+              stale={list.stale}
+              unloaded={list.libraries.filter((library) => !library.roomsLoaded).map((library) => library.name)}
+              missingLibraries={list.missingLibraries}
+            />
+          }
         />
       ) : (
         <p className="text-muted">Library information is unavailable right now.</p>

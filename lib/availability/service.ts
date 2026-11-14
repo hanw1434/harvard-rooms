@@ -47,10 +47,15 @@ export interface Source {
   libraries(): Promise<SourceLibrary[]>;
   /** A library's hours on a date, or null when it is closed all day. */
   hours(slug: string, date: string): Promise<Hours | null>;
-  /** A library's rooms on a date, and when that availability was fetched (ISO instant). */
-  rooms(slug: string, date: string): Promise<{ rooms: SourceRoom[]; fetchedAt: string }>;
+  /**
+   * A library's rooms on a date, and when that availability was fetched (ISO instant); `stale` when it couldn't be
+   * refreshed, so this is the last good copy. Null when they couldn't be loaded at all.
+   */
+  rooms(slug: string, date: string): Promise<{ rooms: SourceRoom[]; fetchedAt: string; stale?: boolean } | null>;
   /** How many days ahead of today rooms can be booked: the last bookable date is today plus this many days. */
   bookingWindowDays(): Promise<number>;
+  /** Whether libraries() leaves some libraries out because the site listing their rooms couldn't be read. */
+  missingLibraries(): Promise<boolean>;
 }
 
 /** The part of a Source that says where libraries are and when they're open (fake, or the library feed). */
@@ -67,13 +72,19 @@ export type LibrarySummary = SourceLibrary & {
   hours: string;
   /** Rooms that fit the group and are free at the from-time. */
   freeNow: number;
+  /** False when its rooms couldn't be loaded at all, so it has none (and none free). */
+  roomsLoaded: boolean;
 };
 
 export type LibraryList = {
   /** Sorted by name. */
   libraries: LibrarySummary[];
-  /** When the oldest of the libraries' data was fetched (ISO instant). */
-  fetchedAt: string;
+  /** When the oldest of the libraries' data was fetched (ISO instant); null when none's could be loaded. */
+  fetchedAt: string | null;
+  /** Some library's data couldn't be refreshed, so it's a last good copy. */
+  stale: boolean;
+  /** Some libraries are left out, as the site listing their rooms couldn't be read. */
+  missingLibraries: boolean;
 };
 
 export type Room = SourceRoom & {
@@ -91,8 +102,13 @@ export type RoomList = {
   library: LibrarySummary;
   /** Rooms that fit the group, with their slots within the date's opening hours; free now first, then soonest free. */
   rooms: Room[];
-  /** When the rooms' availability was fetched (ISO instant): the older fetch if the next open day was looked at too. */
-  fetchedAt: string;
+  /**
+   * When the rooms' availability was fetched (ISO instant): the older fetch if the next open day was looked at too.
+   * Null when the rooms couldn't be loaded (see `library.roomsLoaded`).
+   */
+  fetchedAt: string | null;
+  /** The availability couldn't be refreshed, so it's a last good copy. */
+  stale: boolean;
 };
 
 const TIME_ZONE = "America/New_York";
@@ -160,13 +176,10 @@ export function createAvailabilityService(source: Source) {
   /** A library at the from-time, and its rooms that fit the group, with slots within opening hours. */
   async function summarize(library: SourceLibrary, { date, from, size }: LibraryQuery) {
     const fromSlot = slotOf(from);
-    const [hours, { rooms, fetchedAt }] = await Promise.all([
-      source.hours(library.slug, date),
-      source.rooms(library.slug, date),
-    ]);
+    const [hours, loaded] = await Promise.all([source.hours(library.slug, date), source.rooms(library.slug, date)]);
     const open = !!hours && hours.open <= from && from < hours.close;
     // Rooms only faculty or staff may book, or that can't be booked online, are never shown.
-    const fitting = rooms.flatMap((room) => {
+    const fitting = (loaded?.rooms ?? []).flatMap((room) => {
       const { hidden, tag } = eligibility(`${room.type ?? ""}\n${room.description ?? ""}`);
       if (hidden || room.capacity < size) return [];
       const slots = withinHours(room.slots, hours);
@@ -176,15 +189,23 @@ export function createAvailabilityService(source: Source) {
     const label = open
       ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
       : await closedLabel(library.slug, date, from, hours);
-    return { summary: { ...library, open, hours: label, freeNow }, rooms: fitting, fetchedAt };
+    return {
+      summary: { ...library, open, hours: label, freeNow, roomsLoaded: !!loaded },
+      rooms: fitting,
+      fetchedAt: loaded?.fetchedAt ?? null,
+      stale: !!loaded?.stale,
+    };
   }
 
   return {
     async listLibraries(query: LibraryQuery): Promise<LibraryList> {
-      const results = await Promise.all((await source.libraries()).map((library) => summarize(library, query)));
+      const [libraries, missingLibraries] = await Promise.all([source.libraries(), source.missingLibraries()]);
+      const results = await Promise.all(libraries.map((library) => summarize(library, query)));
       return {
         libraries: results.map((result) => result.summary).sort((a, b) => a.name.localeCompare(b.name)),
-        fetchedAt: results.map((result) => result.fetchedAt).sort()[0],
+        fetchedAt: results.flatMap((result) => result.fetchedAt ?? []).sort()[0] ?? null,
+        stale: results.some((result) => result.stale),
+        missingLibraries,
       };
     },
 
@@ -192,14 +213,16 @@ export function createAvailabilityService(source: Source) {
     async listRooms(slug: string, query: LibraryQuery): Promise<RoomList | null> {
       const library = (await source.libraries()).find((l) => l.slug === slug);
       if (!library) return null;
-      const { summary, rooms, fetchedAt } = await summarize(library, query);
+      const { summary, rooms, fetchedAt, stale } = await summarize(library, query);
       const fromSlot = slotOf(query.from);
 
-      // The next open day and its rooms, fetched once and only if some room has nothing free on the date.
+      // The next open day and its rooms (null if they couldn't be loaded), fetched once and only if some room has
+      // nothing free on the date.
       let nextDay: ReturnType<typeof fetchNextDay> | undefined;
       async function fetchNextDay() {
         const day = await nextOpenDay(slug, query.date);
-        return day && { ...day, ...(await source.rooms(slug, day.date)) };
+        const loaded = day && (await source.rooms(slug, day.date));
+        return loaded && { ...day, ...loaded };
       }
 
       async function nextAvailable(room: SourceRoom, later: Slot[]) {
@@ -222,12 +245,13 @@ export function createAvailabilityService(source: Source) {
           };
         }),
       );
-      // The data is as old as the older of the date's and, if it was needed, the next open day's.
-      const nextDayFetchedAt = (await nextDay)?.fetchedAt;
+      // The data is as old, and as stale, as the older of the date's and, if it was needed, the next open day's.
+      const next = await nextDay;
       return {
         library: summary,
         rooms: withAvailability.sort(soonestFree),
-        fetchedAt: nextDayFetchedAt && nextDayFetchedAt < fetchedAt ? nextDayFetchedAt : fetchedAt,
+        fetchedAt: next && fetchedAt && next.fetchedAt < fetchedAt ? next.fetchedAt : fetchedAt,
+        stale: stale || !!next?.stale,
       };
     },
 

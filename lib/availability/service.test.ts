@@ -14,9 +14,13 @@ type StubLibrary = {
   roomsOn?: Record<string, SourceRoom[]>;
   /** When the rooms were fetched: one time for every date, or a time by date. */
   fetchedAt?: string | Record<string, string>;
+  /** The rooms are a last good copy, as they couldn't be refreshed. */
+  stale?: boolean;
+  /** The rooms couldn't be loaded at all. */
+  unloaded?: boolean;
 };
 
-function stubSource(libraries: StubLibrary[]): Source {
+function stubSource(libraries: StubLibrary[], { missingLibraries = false } = {}): Source {
   const find = (slug: string) => libraries.find((library) => library.slug === slug)!;
   return {
     libraries: async () =>
@@ -26,10 +30,13 @@ function stubSource(libraries: StubLibrary[]): Source {
       return date in hours ? hours[date] : NINE_TO_TEN;
     },
     rooms: async (slug, date) => {
-      const { rooms = [], roomsOn = {}, fetchedAt = "2026-11-13T19:00:00.000Z" } = find(slug);
-      return { rooms: roomsOn[date] ?? rooms, fetchedAt: typeof fetchedAt === "string" ? fetchedAt : fetchedAt[date] };
+      const { rooms = [], roomsOn = {}, fetchedAt = "2026-11-13T19:00:00.000Z", stale, unloaded } = find(slug);
+      if (unloaded) return null;
+      const at = typeof fetchedAt === "string" ? fetchedAt : fetchedAt[date];
+      return { rooms: roomsOn[date] ?? rooms, fetchedAt: at, ...(stale && { stale }) };
     },
     bookingWindowDays: async () => 14,
+    missingLibraries: async () => missingLibraries,
   };
 }
 
@@ -187,6 +194,56 @@ describe("list libraries: the list", () => {
   });
 });
 
+describe("list libraries: data that couldn't be refreshed", () => {
+  it("is fresh when every library's rooms were refreshed and every library is listed", async () => {
+    const list = await listAt(stubSource([{ slug: "cabot" }]), "2026-11-13T14:37:00-05:00");
+
+    expect(list).toMatchObject({ stale: false, missingLibraries: false, libraries: [{ roomsLoaded: true }] });
+  });
+
+  it("is stale when a library's rooms are a last good copy, fetched when that copy was", async () => {
+    const source = stubSource([
+      { slug: "cabot", fetchedAt: "2026-11-13T19:36:10.000Z" },
+      { slug: "tozzer", fetchedAt: "2026-11-13T19:29:00.000Z", stale: true, rooms: [room(4)] },
+    ]);
+
+    const list = await listAt(source, "2026-11-13T14:37:00-05:00");
+
+    expect(list).toMatchObject({ stale: true, fetchedAt: "2026-11-13T19:29:00.000Z" });
+    expect(list.libraries.map(({ slug, roomsLoaded, freeNow }) => ({ slug, roomsLoaded, freeNow }))).toEqual([
+      { slug: "cabot", roomsLoaded: true, freeNow: 0 },
+      { slug: "tozzer", roomsLoaded: true, freeNow: 1 }, // the last good copy's rooms
+    ]);
+  });
+
+  it("says which libraries' rooms couldn't be loaded, leaving them out of when the data was fetched", async () => {
+    const source = stubSource([
+      { slug: "cabot", fetchedAt: "2026-11-13T19:36:10.000Z", rooms: [room(4)] },
+      { slug: "tozzer", unloaded: true },
+    ]);
+
+    const list = await listAt(source, "2026-11-13T14:37:00-05:00");
+
+    expect(list.fetchedAt).toBe("2026-11-13T19:36:10.000Z");
+    expect(list.libraries.map(({ slug, roomsLoaded, freeNow }) => ({ slug, roomsLoaded, freeNow }))).toEqual([
+      { slug: "cabot", roomsLoaded: true, freeNow: 1 },
+      { slug: "tozzer", roomsLoaded: false, freeNow: 0 },
+    ]);
+  });
+
+  it("has no fetch time when no library's rooms could be loaded", async () => {
+    const list = await listAt(stubSource([{ slug: "tozzer", unloaded: true }]), "2026-11-13T14:37:00-05:00");
+
+    expect(list.fetchedAt).toBeNull();
+  });
+
+  it("says when some libraries are missing because their LibCal site couldn't be read", async () => {
+    const list = await listAt(stubSource([{ slug: "cabot" }], { missingLibraries: true }), "2026-11-13T14:37:00-05:00");
+
+    expect(list.missingLibraries).toBe(true);
+  });
+});
+
 /** Lists a library's rooms as seen at a moment in time (written with its Boston offset), for a group size. */
 async function roomsAt(source: Source, slug: string, instant: string, size = 1) {
   return createAvailabilityService(source).listRooms(slug, { ...newYorkNow(new Date(instant)), size });
@@ -252,6 +309,27 @@ describe("list rooms: the library and its rooms", () => {
     const source = stubSource([{ slug: "cabot" }]);
 
     expect(await roomsAt(source, "nowhere", "2026-11-13T14:37:00-05:00")).toBeNull();
+  });
+
+  it("is fresh when its rooms were refreshed", async () => {
+    const list = await roomsAt(stubSource([{ slug: "cabot", rooms: [room(4)] }]), "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list).toMatchObject({ stale: false, library: { roomsLoaded: true } });
+  });
+
+  it("is stale when its rooms are a last good copy, fetched when that copy was", async () => {
+    const source = stubSource([{ slug: "cabot", rooms: [room(4)], stale: true, fetchedAt: "2026-11-13T19:29:00.000Z" }]);
+
+    const list = await roomsAt(source, "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list).toMatchObject({ stale: true, fetchedAt: "2026-11-13T19:29:00.000Z", library: { roomsLoaded: true } });
+    expect(list!.rooms).toHaveLength(1);
+  });
+
+  it("says its rooms couldn't be loaded, with no rooms and no fetch time", async () => {
+    const list = await roomsAt(stubSource([{ slug: "cabot", unloaded: true }]), "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list).toMatchObject({ rooms: [], fetchedAt: null, stale: false, library: { roomsLoaded: false } });
   });
 });
 
