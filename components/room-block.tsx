@@ -15,6 +15,11 @@ export function RoomBlock({ room, date, when }: { room: Room; date: string; when
           <RoomLink id={room.id}>{room.name}</RoomLink>
         </h2>
         <p className="text-sm text-muted">{room.floor ? `${room.floor} · ${seats}` : seats}</p>
+        {room.eligibility && (
+          <p className="mt-2 w-fit rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-muted">
+            {room.eligibility}
+          </p>
+        )}
       </div>
       <p className={`font-semibold ${emphasis}`}>{availabilityLabel(room, date, when)}</p>
       <div className="mt-auto">

@@ -426,6 +426,31 @@ describe("list rooms: which rooms, in what order", () => {
   });
 });
 
+describe("eligibility", () => {
+  const rooms = [
+    { ...room(4, [], "Pod A"), type: "Group study" },
+    { ...room(4, [], "Studio"), type: "Media studio", description: "Scheduling is a REQUEST that needs to be approved." },
+    { ...room(4, [], "Staff room"), floor: "Floor 9", description: "Faculty and staff only." },
+    { ...room(4, [], "HDS room"), description: "Reserved for Harvard Divinity School affiliates." },
+  ];
+  const source = stubSource([{ slug: "cabot", rooms }]);
+
+  it("tags a room limited to one school's affiliates, and leaves the rest untagged", async () => {
+    const list = await roomsAt(source, "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list!.rooms.map(({ name, eligibility }) => ({ name, eligibility }))).toEqual([
+      { name: "HDS room", eligibility: "Divinity affiliates" },
+      { name: "Pod A", eligibility: null },
+    ]);
+  });
+
+  it("leaves out rooms only faculty or staff may book, or that can't be booked online, from rooms free now", async () => {
+    const { libraries } = await listAt(source, "2026-11-13T14:37:00-05:00");
+
+    expect(libraries[0].freeNow).toBe(2); // all four are free
+  });
+});
+
 describe("bookable dates", () => {
   it("run from today to the end of the source's booking window", async () => {
     const source = { ...stubSource([]), bookingWindowDays: async () => 3 };

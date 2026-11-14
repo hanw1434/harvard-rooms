@@ -14,6 +14,9 @@ export const siteConfig = {
   libraryFeedRetryCacheLife: "minutes" as const,
   /** How long the server keeps LibCal's locations, their rooms and the booking window. */
   libcalRoomListCacheLife: "days" as const,
+  /** How long it keeps a location's rooms when a room's full description couldn't be read: "minutes" is an hour at
+   * most, asking again after a minute. */
+  libcalRoomListRetryCacheLife: "minutes" as const,
   /**
    * How long the server keeps one library's availability on one date, in seconds: LibCal is asked again after a
    * minute (the asker gets the kept copy meanwhile) and a copy over 2 minutes old is never shown.
