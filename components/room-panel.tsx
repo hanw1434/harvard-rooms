@@ -109,16 +109,19 @@ function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; 
           <img src={room.photoUrl} alt={room.name} loading="lazy" className="aspect-[20/13] w-full rounded-lg object-cover" />
         )}
         <p className="text-lg font-semibold">{availabilityLabel(room, date, when)}</p>
-        {!!room.amenities?.length && (
+        {(room.noise || !!room.amenities?.length) && (
           <section>
             <h3 id="room-panel-amenities" className="font-semibold">
               Amenities
             </h3>
-            <ul aria-labelledby="room-panel-amenities" className="mt-1 list-inside list-disc text-muted">
-              {room.amenities.map((amenity) => (
-                <li key={amenity}>{amenity}</li>
-              ))}
-            </ul>
+            {room.noise && <p className="mt-1 text-muted">Noise: {room.noise}</p>}
+            {!!room.amenities?.length && (
+              <ul aria-labelledby="room-panel-amenities" className="mt-1 list-inside list-disc text-muted">
+                {room.amenities.map((amenity) => (
+                  <li key={amenity}>{amenity}</li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
         <section>
