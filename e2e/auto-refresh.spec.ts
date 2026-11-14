@@ -73,7 +73,10 @@ async function refreshAfterAMinute(page: Page) {
   await expect(updated(page)).not.toHaveAttribute("datetime", before!);
 }
 
-test("a refresh keeps an open room's panel open, with focus where it was", async ({ page }) => {
+test("a refresh keeps an open room's panel open with focus where it was, and closing it adds no history entry", async ({
+  page,
+}) => {
+  await page.goto("/");
   await page.goto("/library/lamont");
   await page.getByRole("list", { name: "Rooms" }).getByRole("listitem").first().click();
   const panel = page.getByRole("dialog");
@@ -87,6 +90,11 @@ test("a refresh keeps an open room's panel open, with focus where it was", async
   await expect(panel).toBeVisible();
   await expect(book).toBeFocused();
   expect(page.url()).toBe(url);
+
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL("/library/lamont");
+  await page.goBack();
+  await expect(page).toHaveURL("/");
 });
 
 test("a refresh keeps the sort and filters", async ({ page }) => {
