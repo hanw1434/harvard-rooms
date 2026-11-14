@@ -176,3 +176,29 @@ test("a refresh keeps the sort and filters", async ({ page }) => {
   await expect(toolbar.getByLabel("Floor")).toHaveValue("Floor 1");
   await expect(page.getByRole("form", { name: "Filters" }).getByLabel("Group size")).toHaveValue("2");
 });
+
+test("a refresh keeps a room's panel open when the room stops matching the filters, still showing its availability", async ({
+  page,
+}) => {
+  const status = page.getByRole("status");
+  await open(page, "/library/lamont");
+  await expect(status).toHaveText("5 rooms");
+  await page.getByRole("list", { name: "Rooms" }).getByRole("listitem").filter({ hasText: "B-30" }).click();
+  const panel = page.getByRole("dialog", { name: "B-30" });
+  await expect(panel).toBeVisible();
+  const book = panel.getByRole("link", { name: /^Book a room/ });
+  await book.focus();
+
+  // As when B-30 is booked under "Free now": fake data doesn't change, so this refresh asks for a filter it fails.
+  await page.route(
+    (url) => url.pathname === "/library/lamont",
+    (route, request) =>
+      request.headers().rsc ? route.continue({ url: `${request.url()}&type=Seminar+room` }) : route.continue(),
+  );
+  await refreshAfterAMinute(page);
+
+  await expect(status).toHaveText("1 of 5 rooms");
+  await expect(panel).toBeVisible();
+  await expect(book).toBeFocused();
+  await expect(panel.getByText(/^(Free now|Next available|No openings soon)/)).toBeVisible();
+});

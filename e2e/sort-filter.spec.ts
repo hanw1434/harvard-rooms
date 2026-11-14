@@ -83,15 +83,11 @@ test("the free-now filter names a chosen time", async ({ page }) => {
   await expect(toolbar(page).getByLabel(`Free at ${day} 12 PM`)).toBeVisible();
 });
 
-test("an open room stays in the URL while the sort changes", async ({ page }) => {
-  await page.goto("/library/lamont?room=lamont-4&type=Group+study"); // Room 330 is a seminar room, so it is left out
-  await expect(page.getByRole("dialog")).toBeHidden();
+test("a link to a room opens its panel even when the toolbar's filters hide its block", async ({ page }) => {
+  await page.goto("/library/lamont?room=lamont-4&type=Group+study"); // Room 330 is a seminar room
 
-  await toolbar(page).getByLabel("Sort by").selectOption("A–Z");
-  await expect(page).toHaveURL("/library/lamont?room=lamont-4&type=Group+study&sort=name");
-
-  await toolbar(page).getByLabel("Type").selectOption("All types");
-  await expect(page).toHaveURL("/library/lamont?room=lamont-4&sort=name");
+  await expect(count(page)).toHaveText("4 of 5 rooms");
+  await expect(roomNames(page)).not.toContainText(["Room 330"]);
   await expect(page.getByRole("dialog", { name: "Room 330" })).toBeVisible();
 });
 
