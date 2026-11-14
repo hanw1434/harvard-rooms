@@ -6,13 +6,14 @@ const service = createAvailabilityService(fakeSource);
 const listAt = (instant: string) => service.listLibraries({ ...newYorkNow(new Date(instant)), size: 1 });
 
 describe("fake source", () => {
-  it("has about 8 Harvard libraries around Harvard Yard", async () => {
+  it("has about 9 Harvard libraries around Harvard Yard", async () => {
     const { libraries } = await listAt("2026-11-13T14:37:00-05:00");
 
     expect(libraries.map((library) => library.name)).toEqual([
       "Andover-Harvard Theological Library",
       "Cabot Science Library",
       "Fine Arts Library",
+      "Gutman Library",
       "Harvard-Yenching Library",
       "Houghton Library",
       "Lamont Library",
@@ -38,8 +39,8 @@ describe("fake source", () => {
     expect(new Set(libraries.filter((l) => l.open).map((l) => l.hours)).size).toBeGreaterThan(2);
   });
 
-  it("gives each library a few rooms with booked and free slots over a week", async () => {
-    for (const { slug } of await fakeSource.libraries()) {
+  it("gives each library on LibCal a few rooms with booked and free slots over a week", async () => {
+    for (const { slug } of (await fakeSource.libraries()).filter((library) => library.slug !== "gutman")) {
       const week = await Promise.all(
         [15, 16, 17, 18, 19, 20, 21].map((day) => fakeSource.rooms(slug, `2026-11-${day}`)),
       );
@@ -59,6 +60,16 @@ describe("fake source", () => {
       expect(slots.some((slot) => slot.free), slug).toBe(true);
       expect(slots.some((slot) => !slot.free), slug).toBe(true);
     }
+  });
+
+  it("gives Gutman one room of each kind not on LibCal, with no slots", async () => {
+    const { rooms } = await fakeSource.rooms("gutman", "2026-11-13");
+
+    expect(rooms.map(({ name, access, bookingUrl, slots }) => [name, access, bookingUrl, slots])).toEqual([
+      ["Room 133", "book-elsewhere", "https://reservations.gse.harvard.edu/", []],
+      ["Room 226", "walk-in", undefined, []],
+      ["Reading Room", "ask-staff", undefined, []],
+    ]);
   });
 
   it("makes up 3 to 5 rooms, the same every time, for a library it doesn't list (live places, fake rooms)", async () => {

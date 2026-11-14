@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import type { LibrarySummary } from "@/lib/availability";
+import { notOnLibCalLabel } from "./availability-label";
 
 // Leaflet needs the browser, so the map is only loaded and drawn client-side.
 const LibraryMap = dynamic(() => import("./library-map"), { ssr: false });
@@ -50,12 +51,14 @@ export function LibraryBrowser({
                 <span className="block text-sm text-muted">
                   {library.open ? (
                     <>
-                      {library.roomsLoaded ? (
+                      {!library.roomsLoaded ? (
+                        "Rooms couldn't be loaded"
+                      ) : library.walkIn || library.bookElsewhere ? (
+                        notOnLibCalLabel(library)
+                      ) : (
                         <span className={library.freeNow ? "font-semibold text-accent" : ""}>
                           {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {when}
                         </span>
-                      ) : (
-                        "Rooms couldn't be loaded"
                       )}
                       {` · ${library.hours}`}
                     </>

@@ -137,31 +137,50 @@ function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; 
             )}
           </section>
         )}
-        <section>
-          <h3 id="room-panel-free" className="font-semibold">
-            Free times
-          </h3>
-          {ranges.length ? (
-            <ul aria-labelledby="room-panel-free" className="mt-1 list-inside list-disc text-muted">
-              {ranges.map((range) => (
-                <li key={range}>{range}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-1 text-muted">{room.slots.length ? "Fully booked" : "Closed all day"}</p>
-          )}
-        </section>
+        {room.access ? (
+          // A room not on LibCal has no free times; the library's notes say what to know (hours, who may book …).
+          room.description && (
+            <section>
+              <h3 id="room-panel-about" className="font-semibold">
+                What you need to know
+              </h3>
+              <ul aria-labelledby="room-panel-about" className="mt-1 list-inside list-disc text-muted">
+                {room.description.split("\n").map((line, i) => (
+                  <li key={i}>{line}</li>
+                ))}
+              </ul>
+            </section>
+          )
+        ) : (
+          <section>
+            <h3 id="room-panel-free" className="font-semibold">
+              Free times
+            </h3>
+            {ranges.length ? (
+              <ul aria-labelledby="room-panel-free" className="mt-1 list-inside list-disc text-muted">
+                {ranges.map((range) => (
+                  <li key={range}>{range}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-muted">{room.slots.length ? "Fully booked" : "Closed all day"}</p>
+            )}
+          </section>
+        )}
       </div>
-      <div className="border-t border-border p-6">
-        <a
-          href={room.bookingUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="block rounded-md bg-accent px-4 py-3 text-center font-semibold text-background hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          Book a room<span className="sr-only"> (opens LibCal in a new tab)</span>
-        </a>
-      </div>
+      {room.bookingUrl && (
+        <div className="border-t border-border p-6">
+          <a
+            href={room.bookingUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="block rounded-md bg-accent px-4 py-3 text-center font-semibold text-background hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Book a room
+            <span className="sr-only"> (opens {room.access ? new URL(room.bookingUrl).hostname : "LibCal"} in a new tab)</span>
+          </a>
+        </div>
+      )}
     </div>
   );
 }

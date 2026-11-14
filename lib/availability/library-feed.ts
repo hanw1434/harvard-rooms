@@ -1,6 +1,7 @@
 // Library places from Harvard Library's public JSON feed (what its Find a Space pages use): where libraries are, and
-// their hours. Which of them appear is up to LibCal (libcal.ts). The feed's spaces also give LibCal's rooms their
-// photos, amenities, noise level and floor. Plain code with an injected fetch; index.ts caches it.
+// their hours. A library appears if it is a LibCal location with rooms (libcal.ts), or else has rooms in the feed. The
+// feed's spaces also give LibCal's rooms their photos, amenities, noise level and floor, and are the rooms of the
+// libraries not on LibCal. Plain code with an injected fetch; index.ts caches it.
 
 import { siteConfig } from "../site-config";
 import { toTime } from "../time";
@@ -19,11 +20,14 @@ export type LibraryFeed = {
   /** Hours by library slug, then by date; a date not listed is beyond what the feed and LibCal say. */
   hours: Record<string, Record<string, Hours | null>>;
   /** The feed's spaces (rooms, reading rooms, carrels …) by library slug; none if the feed's rooms can't be read. */
-  spaces: Record<string, SpaceDetails[]>;
+  spaces: Record<string, Space[]>;
 };
 
-/** A feed space's name, and what it can add to the LibCal room it matches. */
-type SpaceDetails = Pick<SourceRoom, "name" | "floor" | "noise" | "photoUrl"> & { amenities: string[] };
+/**
+ * A feed space as a room with no slots (see feedRooms), its type being the feed's room type. What it can add to the
+ * LibCal room it matches is its floor, noise level, amenities and photo.
+ */
+type Space = Omit<SourceRoom, "slots"> & { type: string; amenities: string[] };
 
 // The parts of the responses that are used.
 type LibCalDay = { date: string; times: { status: string; hours?: { from: string; to: string }[] } };
@@ -39,13 +43,21 @@ type FeedLibrary = {
 type FeedSpaces = {
   results: {
     items: {
+      id: string;
       name: string;
+      /** "Group Study Room", "Open Space", "Study Carrel" … */
+      room_type: string;
       /** The feed id of its library. */
       library: string;
+      seats: string | null;
       floor: string | null;
       noise_level: string;
       features: { name: string }[];
       images: string[];
+      reservable: boolean;
+      booking_link: string | null;
+      /** HTML. */
+      what_you_need_to_know: string | null;
     }[];
   };
 };
@@ -53,6 +65,28 @@ type FeedSpaces = {
 // shortcut: Find a Space renders its labels in the browser, so these are read off the data ("Silent Study Area" is 0,
 // "Quiet Study Area" 1, cafés and group study rooms 2); swap them for the site's words if they turn up.
 const NOISE: Record<string, string> = { "0": "Silent", "1": "Quiet", "2": "Conversational" };
+
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
+
+/** HTML as plain text: tags dropped, entities decoded, white space collapsed. */
+export const plain = (html: string) =>
+  html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&(?:#(\d+)|(\w+));/g, (entity, code, name) =>
+      code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? entity),
+    )
+    .replace(/\s+/g, " ")
+    .replace(/ ([.,;:!?])/g, "$1") // "the <a>map</a>." reads "the map."
+    .trim();
+
+/** A description's HTML as plain text, a line per paragraph, so eligibility doesn't read two as one sentence. */
+export const paragraphs = (html: string) =>
+  html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
+    .split(/\n\s*\n|<br\b[^>]*>|<\/(?:p|li|div)>/i)
+    .map(plain)
+    .filter(Boolean)
+    .join("\n");
 
 /** "9am" → "09:00", "5:30pm" → "17:30", "12am" → "00:00". */
 function time24(text: string): string {
@@ -120,12 +154,19 @@ function parseSpaces({ results }: FeedSpaces, libraries: FeedLibrary[]): Library
   for (const space of results.items) {
     const slug = slugs[space.library];
     if (!slug) continue; // a library the feed doesn't list, so no LibCal room can be in it
+    const access = !space.reservable ? "walk-in" : space.booking_link ? "book-elsewhere" : "ask-staff";
     (spaces[slug] ??= []).push({
+      id: space.id,
       name: space.name.trim(),
+      capacity: Number(space.seats),
+      type: space.room_type,
       floor: space.floor?.trim() || undefined,
       noise: NOISE[space.noise_level],
       amenities: space.features.map((feature) => feature.name),
       photoUrl: space.images[0],
+      description: paragraphs(space.what_you_need_to_know ?? "") || undefined,
+      access,
+      bookingUrl: access === "book-elsewhere" ? space.booking_link! : undefined,
     });
   }
   return spaces;
@@ -187,12 +228,24 @@ export function libraryFeedLoader(fetchFn: typeof fetch = fetch): () => Promise<
   };
 }
 
-/** The places part of a Source, from a library feed loader: the feed's libraries that book rooms on LibCal. */
+/** The feed's room types that are rooms: a group's or one person's to use. Other spaces are open areas, carrels … */
+const ROOM_TYPES = ["Group Study Room", "Independent Study Room"];
+
+/** The rooms of a library not on LibCal: its spaces that are rooms, which have no slots. */
+const feedRooms = (spaces: Space[] = []): SourceRoom[] =>
+  spaces.filter((space) => ROOM_TYPES.includes(space.type)).map((space) => ({ ...space, slots: [] }));
+
+/**
+ * The places part of a Source, from a library feed loader: the feed's libraries that are LibCal locations with rooms,
+ * or else have rooms in the feed.
+ */
 export function feedPlaces(load: () => Promise<LibraryFeed>, onLibCal: (slug: string) => Promise<boolean>): Places {
   return {
     async libraries() {
-      const { libraries } = await load();
-      const listed = await Promise.all(libraries.map((library) => onLibCal(library.slug)));
+      const { libraries, spaces } = await load();
+      const listed = await Promise.all(
+        libraries.map(async ({ slug }) => (await onLibCal(slug)) || feedRooms(spaces[slug]).length > 0),
+      );
       return libraries.filter((_, i) => listed[i]);
     },
     hours: async (slug, date) => (await load()).hours[slug]?.[date] ?? null,
@@ -209,8 +262,8 @@ const hasDigit = (word: string) => /\d/.test(word);
  * without one is the space with the same words, less the library's own ("Study Room A - Tozzer" is "Tozzer Study
  * Room A"). When several spaces could be, it's none.
  */
-function matchSpace(room: string, slug: string, spaces: SpaceDetails[]): SpaceDetails | undefined {
-  const only = (found: SpaceDetails[]) => (found.length === 1 ? found[0] : undefined);
+function matchSpace(room: string, slug: string, spaces: Space[]): Space | undefined {
+  const only = (found: Space[]) => (found.length === 1 ? found[0] : undefined);
   const libraryWords = wordsOf(slug);
   const wordSet = (name: string) => new Set(wordsOf(name).filter((word) => !libraryWords.includes(word)));
   const words = wordSet(room);
@@ -227,12 +280,20 @@ function matchSpace(room: string, slug: string, spaces: SpaceDetails[]): SpaceDe
 
 /**
  * A rooms part whose rooms take the photo (when it has one), amenities, noise level and floor of the feed space they
- * match in the same library. A room that matches none keeps what LibCal says.
+ * match in the same library. A room that matches none keeps what LibCal says. A library that isn't a LibCal location
+ * with rooms has the feed's rooms instead, with no slots, and LibCal isn't asked for them.
  */
-export function withFeedDetails(rooms: Rooms, load: () => Promise<LibraryFeed>): Rooms {
+export function withFeedDetails(
+  rooms: Rooms,
+  load: () => Promise<LibraryFeed>,
+  onLibCal: (slug: string) => Promise<boolean>,
+): Rooms {
   return {
     ...rooms,
     async rooms(slug, date) {
+      if (!(await onLibCal(slug))) {
+        return { rooms: feedRooms((await load()).spaces[slug]), fetchedAt: new Date().toISOString() };
+      }
       const [result, { spaces }] = await Promise.all([rooms.rooms(slug, date), load()]);
       return result && {
         ...result,

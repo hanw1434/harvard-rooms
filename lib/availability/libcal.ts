@@ -2,7 +2,7 @@
 // can open without logging in. Plain code with an injected fetch; index.ts caches each call.
 
 import { addDays, toMinutes, toTime } from "../time";
-import { request, slugOf } from "./library-feed";
+import { paragraphs, plain, request, slugOf } from "./library-feed";
 import { newYorkNow, type Rooms, type SourceRoom } from "./service";
 
 /** A LibCal site (see siteConfig.libcalSites): its address. */
@@ -26,26 +26,6 @@ type LibCalRoom = Omit<SourceRoom, "slots" | "bookingUrl">;
 export type LibCalAvailability = { free: Record<string, string[]>; fetchedAt: string; stale?: boolean };
 
 const MONTHS = "January February March April May June July August September October November December".split(" ");
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', nbsp: " " };
-
-/** HTML as plain text: tags dropped, entities decoded, white space collapsed. */
-const plain = (html: string) =>
-  html
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&(?:#(\d+)|(\w+));/g, (entity, code, name) =>
-      code ? String.fromCodePoint(Number(code)) : (ENTITIES[name] ?? entity),
-    )
-    .replace(/\s+/g, " ")
-    .trim();
-
-/** A description's HTML as plain text, a line per paragraph, so eligibility doesn't read two as one sentence. */
-const paragraphs = (html: string) =>
-  html
-    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, "")
-    .split(/\n\s*\n|<br\b[^>]*>|<\/(?:p|li|div)>/i)
-    .map(plain)
-    .filter(Boolean)
-    .join("\n");
 
 /** The locations in the Location menu of LibCal's accessible booking page. */
 function parseLocations(html: string): LibCalLocation[] {

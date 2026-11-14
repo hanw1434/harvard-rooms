@@ -27,11 +27,11 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
   await page.goto("/");
 
   const rows = libraryList(page).getByRole("link");
-  await expect(rows).toHaveCount(8);
+  await expect(rows).toHaveCount(9);
   await expect(rows.filter({ hasText: "Cabot Science Library" })).toHaveText(/rooms? free now · |Closed/);
   await expect(rows.filter({ hasText: "Closed" }).first()).toBeVisible(); // the fake data always has one closed
 
-  await expect(map(page).getByTitle(/Library$/)).toHaveCount(8); // a pin per library, named on hover
+  await expect(map(page).getByTitle(/Library$/)).toHaveCount(9); // a pin per library, named on hover
   await expect(map(page)).toContainText("© OpenStreetMap contributors");
 });
 
@@ -88,17 +88,17 @@ test("a map that loads with no size (a background tab) fits every pin once it ge
     document.adoptedStyleSheets = [hideMap];
   });
   await page.goto("/");
-  await expect(page.locator(".map-pin")).toHaveCount(8); // the map is built while hidden
+  await expect(page.locator(".map-pin")).toHaveCount(9); // the map is built while hidden
 
   await page.evaluate(() => (document.adoptedStyleSheets = []));
 
-  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await expect.poll(() => pinsInsideMap(page)).toBe(9);
 });
 
 test("once the user zooms, resizing the window keeps their zoom", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".map-pin")).toHaveCount(8);
-  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await expect(page.locator(".map-pin")).toHaveCount(9);
+  await expect.poll(() => pinsInsideMap(page)).toBe(9);
   const fittedSpread = await pinSpread(page);
 
   await map(page).getByRole("button", { name: "Zoom in" }).click();
@@ -112,8 +112,8 @@ test("once the user zooms, resizing the window keeps their zoom", async ({ page 
 
 test("changing a filter keeps the user's zoom, and pins open libraries with the new filter", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator(".map-pin")).toHaveCount(8);
-  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await expect(page.locator(".map-pin")).toHaveCount(9);
+  await expect.poll(() => pinsInsideMap(page)).toBe(9);
   const fittedSpread = await pinSpread(page);
 
   await map(page).getByRole("button", { name: "Zoom in" }).click();
@@ -129,7 +129,7 @@ test("changing a filter keeps the user's zoom, and pins open libraries with the 
   expect((await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);
 
   await map(page).getByRole("button", { name: "Zoom out" }).click(); // back to a view with every pin
-  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await expect.poll(() => pinsInsideMap(page)).toBe(9);
   await map(page).getByTitle("Tozzer Library").click();
   await expect(page).toHaveURL("/library/tozzer?size=8");
 });
@@ -137,8 +137,8 @@ test("changing a filter keeps the user's zoom, and pins open libraries with the 
 test("the page refreshing itself keeps the user's zoom", async ({ page }) => {
   await page.clock.install();
   await page.goto("/");
-  await expect(page.locator(".map-pin")).toHaveCount(8);
-  await expect.poll(() => pinsInsideMap(page)).toBe(8);
+  await expect(page.locator(".map-pin")).toHaveCount(9);
+  await expect.poll(() => pinsInsideMap(page)).toBe(9);
   const fittedSpread = await pinSpread(page);
   await map(page).getByRole("button", { name: "Zoom in" }).click();
   await expect.poll(async () => (await pinSpread(page)) / fittedSpread).toBeCloseTo(2, 1);

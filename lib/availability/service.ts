@@ -36,10 +36,16 @@ export type SourceRoom = {
   /** The library's description of the room, as plain text with a line per paragraph; who may book it is read from
    * this and its type. */
   description?: string;
-  /** The room's LibCal booking page. */
-  bookingUrl: string;
-  /** The room's bookable 15-minute slots that day, by start time. */
+  /** The room's booking page: its LibCal page, or the site a room not on LibCal is booked on; none for a room that
+   * isn't booked online. */
+  bookingUrl?: string;
+  /** The room's bookable 15-minute slots that day, by start time; none for a room not on LibCal. */
   slots: Slot[];
+  /**
+   * For a room not on LibCal (from the library feed), whose free times aren't known, how it is had instead: first
+   * come, first served, booked on another site (its `bookingUrl`), or reserved by asking library staff.
+   */
+  access?: "walk-in" | "book-elsewhere" | "ask-staff";
 };
 
 /** Raw facts about libraries and rooms. A live LibCal source must implement the same interface. */
@@ -72,6 +78,10 @@ export type LibrarySummary = SourceLibrary & {
   hours: string;
   /** Rooms that fit the group and are free at the from-time. */
   freeNow: number;
+  /** Rooms not on LibCal that fit the group (never free now): walk-in ones, and ones booked on another site or
+   * through library staff. */
+  walkIn: number;
+  bookElsewhere: number;
   /** False when its rooms couldn't be loaded at all, so it has none (and none free). */
   roomsLoaded: boolean;
 };
@@ -88,7 +98,8 @@ export type LibraryList = {
 };
 
 export type Room = SourceRoom & {
-  /** The school whose affiliates alone may book it ("Divinity affiliates"); null when LibCal gives no clear signal. */
+  /** The school whose affiliates or students alone may book it ("Divinity affiliates", "HGSE students"); null when
+   * the room's wording gives no clear signal. */
   eligibility: string | null;
   /** Free at the from-time. */
   freeNow: boolean;
@@ -186,11 +197,13 @@ export function createAvailabilityService(source: Source) {
       return [{ ...room, eligibility: tag, slots, freeNow: open && slots.some((s) => s.start === fromSlot && s.free) }];
     });
     const freeNow = fitting.filter((room) => room.freeNow).length;
+    const walkIn = fitting.filter((room) => room.access === "walk-in").length;
+    const bookElsewhere = fitting.filter((room) => room.access && room.access !== "walk-in").length;
     const label = open
       ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
       : await closedLabel(library.slug, date, from, hours);
     return {
-      summary: { ...library, open, hours: label, freeNow, roomsLoaded: !!loaded },
+      summary: { ...library, open, hours: label, freeNow, walkIn, bookElsewhere, roomsLoaded: !!loaded },
       rooms: fitting,
       fetchedAt: loaded?.fetchedAt ?? null,
       stale: !!loaded?.stale,

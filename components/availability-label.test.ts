@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availabilityLabel, freeWhen } from "./availability-label";
+import { availabilityLabel, freeWhen, notOnLibCalLabel } from "./availability-label";
 
 describe("availability label", () => {
   // Friday 13 November 2026.
@@ -32,6 +32,29 @@ describe("availability label", () => {
 
   it("says so plainly when nothing is coming up", () => {
     expect(availabilityLabel({ freeNow: false, nextAvailable: null }, date, "now")).toBe("No openings soon");
+  });
+
+  it("says how a room not on LibCal is had in place of when it is free", () => {
+    const notOnLibCal = { freeNow: false, nextAvailable: null };
+    expect(availabilityLabel({ ...notOnLibCal, access: "walk-in" }, date, "now")).toBe("Walk in · first come, first served");
+    expect(
+      availabilityLabel(
+        { ...notOnLibCal, access: "book-elsewhere", bookingUrl: "https://reservations.gse.harvard.edu/" },
+        date,
+        "now",
+      ),
+    ).toBe("Book on reservations.gse.harvard.edu");
+    expect(availabilityLabel({ ...notOnLibCal, access: "ask-staff" }, date, "now")).toBe("Ask library staff to reserve");
+  });
+});
+
+describe("rooms not on LibCal", () => {
+  it("says how a library's rooms are had in place of how many are free", () => {
+    expect(notOnLibCalLabel({ walkIn: 4, bookElsewhere: 0 })).toBe("4 walk-in rooms");
+    expect(notOnLibCalLabel({ walkIn: 1, bookElsewhere: 0 })).toBe("1 walk-in room");
+    expect(notOnLibCalLabel({ walkIn: 0, bookElsewhere: 4 })).toBe("4 rooms, book elsewhere");
+    expect(notOnLibCalLabel({ walkIn: 2, bookElsewhere: 2 })).toBe("4 rooms, walk-in or book elsewhere");
+    expect(notOnLibCalLabel({ walkIn: 0, bookElsewhere: 1 })).toBe("1 room, book elsewhere");
   });
 });
 

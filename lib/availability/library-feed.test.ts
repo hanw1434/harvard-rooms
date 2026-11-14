@@ -44,7 +44,10 @@ const onLibCal = async (slug: string) =>
     slug,
   );
 
-/** The service on live places from the feed (fetched with the given fetch) for those five, and fake rooms. */
+/**
+ * The service on live places from the feed (fetched with the given fetch), for those five and the libraries with rooms
+ * in the feed, and fake rooms.
+ */
 function serviceWith(fetchFn: typeof fetch) {
   return createAvailabilityService({ ...feedPlaces(libraryFeedLoader(fetchFn), onLibCal), ...fakeRooms });
 }
@@ -55,9 +58,11 @@ async function listAt(fetchFn: typeof fetch, instant: string) {
 }
 
 describe("library feed: which libraries", () => {
-  it("lists the feed's libraries that LibCal says have rooms, with their slugs, places and addresses", async () => {
+  it("lists the feed's libraries that LibCal says have rooms, or else have rooms in the feed, with their places", async () => {
     const { libraries } = await listAt(feedFetch(), "2026-11-13T14:37:00-05:00");
 
+    // Divinity, Ernst Mayr, Gutman, HKS and Lamont have group or independent study rooms in the feed; Baker, Botany,
+    // Fine Arts and Fung have none, and LibCal doesn't say they have rooms.
     expect(libraries.map(({ slug, name, lat, lng, address }) => ({ slug, name, lat, lng, address }))).toEqual([
       {
         slug: "cabot-science-library",
@@ -67,11 +72,46 @@ describe("library feed: which libraries", () => {
         address: "1 Oxford Street, Cambridge, MA 02138",
       },
       {
+        slug: "ernst-mayr-library",
+        name: "Ernst Mayr Library",
+        lat: 42.378859,
+        lng: -71.115751,
+        address: "26 Oxford Street, Cambridge, MA 02138",
+      },
+      {
+        slug: "gutman-library",
+        name: "Gutman Library",
+        lat: 42.374891,
+        lng: -71.121747,
+        address: "6 Appian Way, Cambridge, MA 02138",
+      },
+      {
+        slug: "harvard-divinity-school-library",
+        name: "Harvard Divinity School Library",
+        lat: 42.379677,
+        lng: -71.113074,
+        address: "45 Francis Avenue, Cambridge, MA 02138",
+      },
+      {
         slug: "harvard-yenching-library",
         name: "Harvard-Yenching Library",
         lat: 42.377627,
         lng: -71.113861,
         address: "2 Divinity Avenue, Cambridge, MA 02138",
+      },
+      {
+        slug: "hks-library-and-research-services",
+        name: "HKS Library and Research Services",
+        lat: 42.370971,
+        lng: -71.121952,
+        address: "79 JFK Street, Cambridge, MA 02138",
+      },
+      {
+        slug: "lamont-library",
+        name: "Lamont Library",
+        lat: 42.372767,
+        lng: -71.115481,
+        address: "1 Harvard Yard, Cambridge, MA 02138",
       },
       {
         slug: "loeb-music-library",
@@ -119,7 +159,7 @@ describe("library feed: when a fetch fails", () => {
     const later = await service.listLibraries(query);
 
     expect(later.libraries).toEqual(good.libraries);
-    expect(later.libraries).toHaveLength(5);
+    expect(later.libraries).toHaveLength(10);
   });
 
   it("ignores LibCal hours it can't read for locations that aren't listed", async () => {
@@ -128,7 +168,7 @@ describe("library feed: when a fetch fails", () => {
 
     const { libraries } = await listAt(feedFetch({ hours: JSON.stringify(grid) }), "2026-11-13T14:37:00-05:00");
 
-    expect(libraries).toHaveLength(5); // 8209 is the Arnold Arboretum's library, which books no rooms
+    expect(libraries).toHaveLength(10); // 8209 is the Arnold Arboretum's library, which books no rooms
   });
 
   it("fails when no fetch has worked yet, so the page can say so", async () => {
@@ -147,6 +187,20 @@ describe("library feed: hours", () => {
     expect(await hours("loeb-music-library", "2026-12-12")).toEqual({ open: "12:00", close: "17:00" }); // in 5 weeks
   });
 
+  it("takes the hours of libraries not on LibCal the same way", async () => {
+    // This week's from the feed.
+    expect(await hours("lamont-library", "2026-11-13")).toEqual({ open: "00:00", close: "22:00" }); // "12am - 10pm"
+    expect(await hours("gutman-library", "2026-11-13")).toEqual({ open: "09:00", close: "17:00" });
+    expect(await hours("hks-library-and-research-services", "2026-11-14")).toEqual({ open: "07:00", close: "23:00" });
+    expect(await hours("ernst-mayr-library", "2026-11-14")).toBeNull(); // Saturday
+    // Later weeks' from LibCal's hours grid.
+    expect(await hours("lamont-library", "2026-11-21")).toEqual({ open: "11:00", close: "22:00" });
+    expect(await hours("lamont-library", "2026-11-26")).toBeNull(); // Thanksgiving
+    expect(await hours("gutman-library", "2026-11-15")).toEqual({ open: "13:00", close: "21:00" }); // "2nd Floor Library Services"
+    expect(await hours("hks-library-and-research-services", "2026-11-21")).toEqual({ open: "07:00", close: "15:00" });
+    expect(await hours("ernst-mayr-library", "2026-12-07")).toEqual({ open: "09:00", close: "17:00" }); // in 4 weeks
+  });
+
   it("reads open from midnight, closing at midnight and open 24 hours", async () => {
     expect(await hours("cabot-science-library", "2026-11-13")).toEqual({ open: "00:00", close: "22:00" }); // "12am - 10pm"
     expect(await hours("cabot-science-library", "2026-11-08")).toEqual({ open: "10:00", close: "24:00" }); // "10am - 12am"
@@ -161,12 +215,18 @@ describe("library feed: hours", () => {
   });
 
   it("gives the home page today's hours, and when a closed library next opens past the feed's week", async () => {
-    // Friday 6 PM: Tozzer has closed and is closed Saturday and Sunday; Cabot and Widener are still open.
+    // Friday 6 PM: Tozzer and Ernst Mayr have closed and are closed Saturday and Sunday, and Gutman is closed Saturday;
+    // Cabot, HKS, Lamont and Widener are still open.
     const { libraries } = await listAt(feedFetch(), "2026-11-13T18:00:00-05:00");
 
     expect(libraries).toMatchObject([
       { name: "Cabot Science Library", open: true, hours: "12 AM – 10 PM" },
+      { name: "Ernst Mayr Library", open: false, hours: "Closed · opens Monday 9 AM" },
+      { name: "Gutman Library", open: false, hours: "Closed · opens Sunday 1 PM" }, // from LibCal's hours
+      { name: "Harvard Divinity School Library", open: false, hours: "Closed · opens tomorrow 12 PM" },
       { name: "Harvard-Yenching Library", open: false, hours: "Closed · opens tomorrow 12 PM" },
+      { name: "HKS Library and Research Services", open: true, hours: "7 AM – 11 PM" },
+      { name: "Lamont Library", open: true, hours: "12 AM – 10 PM" },
       { name: "Loeb Music Library", open: false, hours: "Closed · opens tomorrow 12 PM" },
       { name: "Tozzer Library", open: false, hours: "Closed · opens Monday 9 AM" },
       { name: "Widener Library", open: true, hours: "9 AM – 7 PM" },

@@ -9,7 +9,7 @@ const pages: { name: string; path: string; ready: (page: Page) => Promise<void> 
   {
     name: "home page",
     path: "/",
-    ready: (page) => expect(page.getByRole("region", { name: "Map of libraries" }).getByTitle(/Library$/)).toHaveCount(8),
+    ready: (page) => expect(page.getByRole("region", { name: "Map of libraries" }).getByTitle(/Library$/)).toHaveCount(9),
   },
   {
     name: "library page",
@@ -19,6 +19,16 @@ const pages: { name: string; path: string; ready: (page: Page) => Promise<void> 
   {
     name: "room panel",
     path: "/library/lamont?room=lamont-2",
+    ready: (page) => expect(page.getByRole("dialog")).toBeVisible(),
+  },
+  {
+    name: "library page whose rooms aren't on LibCal",
+    path: "/library/gutman",
+    ready: (page) => expect(page.getByRole("list", { name: "Rooms" })).toBeVisible(),
+  },
+  {
+    name: "room panel for a room booked elsewhere",
+    path: "/library/gutman?room=gutman-1",
     ready: (page) => expect(page.getByRole("dialog")).toBeVisible(),
   },
   {

@@ -44,7 +44,7 @@ test("a map pin opens its library with the filters", async ({ page }) => {
 test("home counts only rooms that fit the group", async ({ page }) => {
   await page.goto("/?size=20"); // no room seats 20
 
-  await expect(libraryRows(page)).toHaveCount(8);
+  await expect(libraryRows(page)).toHaveCount(9);
   for (const row of await libraryRows(page).all()) await expect(row).toContainText(/0 rooms free now|Closed/);
 });
 
@@ -132,7 +132,7 @@ test("invalid filters fall back to today, now and a group of one", async ({ page
   await expect(page.getByRole("link", { name: "← All libraries" })).toHaveAttribute("href", "/");
 
   await page.goto("/?size=0&date=tomorrow");
-  await expect(libraryRows(page)).toHaveCount(8);
+  await expect(libraryRows(page)).toHaveCount(9);
   await expect(libraryRows(page).first()).toHaveAttribute("href", /^\/library\/[a-z-]+$/);
   expect(errors).toEqual([]);
 });

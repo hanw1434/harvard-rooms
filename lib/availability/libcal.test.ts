@@ -108,9 +108,10 @@ function recordedAnswer({ url }: Request): string {
 function serviceWith(fetchFn: typeof fetch) {
   const sites = siteConfig.libcalSites.map((site) => withLastGood(libcalClient(site, fetchFn)));
   const feed = libraryFeedLoader(fetchFn);
+  const onLibCal = hasLibCalRooms(sites);
   return createAvailabilityService({
-    ...feedPlaces(feed, hasLibCalRooms(sites)),
-    ...withFeedDetails(libcalRooms(sites), feed),
+    ...feedPlaces(feed, onLibCal),
+    ...withFeedDetails(libcalRooms(sites), feed, onLibCal),
   });
 }
 
@@ -306,14 +307,18 @@ async function librariesAt(instant: string, fetchFn = liveFetch()) {
 }
 
 describe("LibCal libraries", () => {
-  it("lists each LibCal location with rooms, at the library feed's place for the same name", async () => {
+  it("lists each LibCal location with rooms, and each other library with rooms in the feed, at the feed's place", async () => {
     const { libraries, missingLibraries, stale } = await librariesAt("2026-11-13T16:05:00-05:00");
 
     expect({ missingLibraries, stale }).toEqual({ missingLibraries: false, stale: false });
-    // Fine Arts books only seats. Widener's old LibCal location (14253) is no longer on LibCal's location menu,
-    // and Lamont and the rest of the feed's libraries were never LibCal locations.
+    // Fine Arts books only seats on LibCal, and its spaces in the feed are an open space and a carrel. Widener's old
+    // LibCal location (14253) is no longer on LibCal's location menu, and Widener, Botany, Baker and Fung have no
+    // group or independent study rooms in the feed. Lamont, Gutman, HKS and Ernst Mayr have, and were never LibCal
+    // locations.
     expect(libraries.map(({ slug, name, address }) => ({ slug, name, address }))).toEqual([
       { slug: "cabot-science-library", name: "Cabot Science Library", address: "1 Oxford Street, Cambridge, MA 02138" },
+      { slug: "ernst-mayr-library", name: "Ernst Mayr Library", address: "26 Oxford Street, Cambridge, MA 02138" },
+      { slug: "gutman-library", name: "Gutman Library", address: "6 Appian Way, Cambridge, MA 02138" },
       {
         slug: "harvard-divinity-school-library",
         name: "Harvard Divinity School Library",
@@ -324,6 +329,12 @@ describe("LibCal libraries", () => {
         name: "Harvard-Yenching Library",
         address: "2 Divinity Avenue, Cambridge, MA 02138",
       },
+      {
+        slug: "hks-library-and-research-services",
+        name: "HKS Library and Research Services",
+        address: "79 JFK Street, Cambridge, MA 02138",
+      },
+      { slug: "lamont-library", name: "Lamont Library", address: "1 Harvard Yard, Cambridge, MA 02138" },
       { slug: "loeb-music-library", name: "Loeb Music Library", address: "3 Oxford Street, Cambridge, MA 02138" },
       { slug: "tozzer-library", name: "Tozzer Library", address: "21 Divinity Avenue, Cambridge, MA 02138" },
     ]);
@@ -395,8 +406,12 @@ describe("LibCal failures", () => {
 
     expect(libraries.map(({ name, freeNow, roomsLoaded }) => ({ name, freeNow, roomsLoaded }))).toEqual([
       { name: "Cabot Science Library", freeNow: 4, roomsLoaded: true },
+      { name: "Ernst Mayr Library", freeNow: 0, roomsLoaded: true },
+      { name: "Gutman Library", freeNow: 0, roomsLoaded: true },
       { name: "Harvard Divinity School Library", freeNow: 0, roomsLoaded: true },
       { name: "Harvard-Yenching Library", freeNow: 0, roomsLoaded: true },
+      { name: "HKS Library and Research Services", freeNow: 0, roomsLoaded: true },
+      { name: "Lamont Library", freeNow: 0, roomsLoaded: true },
       { name: "Loeb Music Library", freeNow: 0, roomsLoaded: true },
       { name: "Tozzer Library", freeNow: 0, roomsLoaded: false },
     ]);
@@ -472,6 +487,121 @@ describe("LibCal failures", () => {
     const fetchFn = liveFetch(({ url }) => (url.pathname === "/r/accessible" ? "<html>Maintenance</html>" : undefined));
 
     await expect(librariesAt("2026-11-13T16:05:00-05:00", fetchFn)).rejects.toThrow(/locations/);
+  });
+});
+
+describe("rooms not on LibCal, from the library feed", () => {
+  // Lamont, Gutman, HKS and Ernst Mayr book their rooms some other way, so their group and independent study rooms
+  // come from the feed (fixtures/library-feed-rooms.json), with no slots.
+  const FEED_LIBRARIES = ["lamont-library", "gutman-library", "hks-library-and-research-services", "ernst-mayr-library"];
+  const GSE = "https://reservations.gse.harvard.edu/";
+  const HKS = "https://hks.emscloudservice.com/web/Default.aspx";
+
+  it("lists each one's rooms, how each is had and who may book it, asking LibCal for no availability", async () => {
+    const asked: Request[] = [];
+    const fetchFn = liveFetch((request) => void asked.push(request));
+    const lists = [];
+    for (const slug of FEED_LIBRARIES) lists.push(await roomsAt(slug, "2026-11-13T16:05:00-05:00", fetchFn));
+
+    expect(
+      lists.map(({ rooms }) =>
+        rooms.map(({ name, capacity, access, bookingUrl, eligibility }) => [name, capacity, access, bookingUrl, eligibility]),
+      ),
+    ).toEqual([
+      [
+        ["Lamont 220 - Small Group Study Room", 6, "walk-in", undefined, null],
+        ["Lamont 230 - Classroom", 25, "walk-in", undefined, null],
+        ["Lamont 240 - Classroom", 25, "walk-in", undefined, null],
+        ["Lamont B30A- Small Group Room Study", 10, "walk-in", undefined, null],
+      ],
+      [
+        ["HGSE Group Study Room (133)", 6, "book-elsewhere", GSE, "HGSE students"],
+        ["HGSE Group Study Room (134)", 6, "book-elsewhere", GSE, "HGSE students"],
+        ["HGSE Group Study Room (226)", 6, "walk-in", undefined, null],
+        ["HGSE Group Study Room (269)", 6, "walk-in", undefined, null],
+      ],
+      [
+        ["HKS Student Group Study Room G-21A", 8, "book-elsewhere", HKS, "HKS affiliates"],
+        ["HKS Student Group Study Room G-21B", 8, "book-elsewhere", HKS, "HKS students"],
+        ["HKS Student Group Study Room G-24A", 5, "book-elsewhere", HKS, "HKS students"],
+        ["HKS Student Group Study Room G-24B", 5, "book-elsewhere", HKS, "HKS students"],
+      ],
+      [
+        ["Ernst Mayr Agassiz Room", 12, "ask-staff", undefined, null], // reservable, with no booking link
+        ["Ernst Mayr Reference Room", 14, "walk-in", undefined, null],
+      ],
+    ]);
+    // Listing libraries reads LibCal's locations and their rooms lists (cached for a day in index.ts), but no
+    // availability is asked for, and no other site.
+    expect(asked.filter(({ url }) => url.pathname === "/r/accessible/availability")).toEqual([]);
+    expect(new Set(asked.map(({ url }) => url.hostname))).toEqual(new Set(["library.harvard.edu", "libcal.library.harvard.edu"]));
+  });
+
+  it("gives a room the feed's details, and what to know as its description; it is never free", async () => {
+    const { library, rooms } = await roomsAt("lamont-library", "2026-11-13T16:05:00-05:00");
+
+    expect(library).toMatchObject({ open: true, hours: "12 AM – 10 PM", freeNow: 0, walkIn: 4, bookElsewhere: 0 });
+    expect(rooms.find((room) => room.name === "Lamont B30A- Small Group Room Study")).toMatchObject({
+      id: "171",
+      type: "Group Study Room",
+      floor: "Lower Level",
+      noise: "Conversational",
+      amenities: ["Cafe onsite", "Couches / arm chairs", "Projector / digital display", "Whiteboards / chalkboards", "Tech loan"],
+      photoUrl:
+        "https://library.harvard.edu/sites/default/files/spacefinder/rooms/2018-06/Lamont%20B30A%20-%20plaque%20%28clean%29.jpg",
+      description:
+        "Students are welcome to use the space when empty - with the knowledge that those with reservations have precedence.\nThis room is only available evenings and weekends.",
+      slots: [],
+      freeNow: false,
+      nextAvailable: null,
+      longestFree: 0,
+    });
+  });
+
+  it("reads a description's links as their words, with no space before the stop that follows", async () => {
+    const { rooms } = await roomsAt("ernst-mayr-library", "2026-11-13T16:05:00-05:00");
+
+    expect(rooms.find((room) => room.name === "Ernst Mayr Agassiz Room")?.description).toBe(
+      [
+        `Before reserving this space, confirm Ernst Mayr Library's weekly hours on Harvard Library's "Locations & Hours" page.`,
+        "There is one power outlet within reach of the table.",
+        "A water dispenser and a Keurig machine are available for use in the neighboring Reference Room.",
+        "♿ This room is accessible for people using wheelchairs or other mobility devices. Find more details about accessible building information on the Harvard accessibility map.",
+      ].join("\n"),
+    );
+  });
+
+  it("counts each library's rooms as walk-in or booked elsewhere for the home page, none free", async () => {
+    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00");
+    const counts = (slug: string) => {
+      const { freeNow, walkIn, bookElsewhere } = libraries.find((library) => library.slug === slug)!;
+      return { freeNow, walkIn, bookElsewhere };
+    };
+
+    expect(FEED_LIBRARIES.map(counts)).toEqual([
+      { freeNow: 0, walkIn: 4, bookElsewhere: 0 },
+      { freeNow: 0, walkIn: 2, bookElsewhere: 2 },
+      { freeNow: 0, walkIn: 0, bookElsewhere: 4 },
+      { freeNow: 0, walkIn: 1, bookElsewhere: 1 },
+    ]);
+    expect(counts("cabot-science-library")).toEqual({ freeNow: 4, walkIn: 0, bookElsewhere: 0 });
+  });
+
+  it("shows them as usual while LibCal's rooms and availability can't be had", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const down = liveFetch(({ url }) =>
+      url.hostname === "libcal.library.harvard.edu" && url.pathname.startsWith("/r/") && url.pathname !== "/r/accessible"
+        ? 503
+        : undefined,
+    );
+
+    const { libraries } = await librariesAt("2026-11-13T16:05:00-05:00", down);
+    const lamont = await roomsAt("lamont-library", "2026-11-13T16:05:00-05:00", down);
+
+    expect(libraries.find((library) => library.slug === "cabot-science-library")).toMatchObject({ roomsLoaded: false });
+    expect(libraries.find((library) => library.slug === "lamont-library")).toMatchObject({ roomsLoaded: true, walkIn: 4 });
+    expect(lamont).toMatchObject({ stale: false, library: { roomsLoaded: true } });
+    expect(lamont.rooms).toHaveLength(4);
   });
 });
 

@@ -1,5 +1,5 @@
 import { toTime } from "../time";
-import type { Places, Rooms, Source } from "./service";
+import type { Places, Rooms, Source, SourceRoom } from "./service";
 
 type Day = [open: string, close: string] | null;
 
@@ -12,6 +12,7 @@ const AMENITIES = {
 
 // Fake data for development and tests: real Harvard libraries at roughly their real places, with made-up
 // rooms and hours. Each day of the week, Houghton or Tozzer is closed all day, so a closed library always shows.
+// Gutman's rooms aren't on LibCal: one of each way such a room is had, with no slots.
 const LIBRARIES: {
   slug: string;
   name: string;
@@ -20,7 +21,14 @@ const LIBRARIES: {
   address: string;
   /** Hours Sunday to Saturday; null is closed all day. */
   week: Day[];
-  rooms: [name: string, capacity: number, type: keyof typeof AMENITIES, description?: string][];
+  rooms: [
+    name: string,
+    capacity: number,
+    type: keyof typeof AMENITIES,
+    description?: string,
+    access?: SourceRoom["access"],
+    bookingUrl?: string,
+  ][];
 }[] = [
   {
     slug: "andover-harvard",
@@ -62,6 +70,26 @@ const LIBRARIES: {
       ["Study Room 1", 4, "Group study"],
       ["Study Room 2", 4, "Group study"],
       ["Image Lab", 2, "Media studio"],
+    ],
+  },
+  {
+    slug: "gutman",
+    name: "Gutman Library",
+    lat: 42.3749,
+    lng: -71.1206,
+    address: "6 Appian Way, Cambridge, MA 02138",
+    week: [["12:00", "21:00"], ...weekdays(["08:00", "21:00"], ["08:00", "17:00"]), ["10:00", "17:00"]],
+    rooms: [
+      [
+        "Room 133",
+        6,
+        "Group study",
+        "Reservations available for HGSE Students only\nReservable for up to 4 hrs/day for group study",
+        "book-elsewhere",
+        "https://reservations.gse.harvard.edu/",
+      ],
+      ["Room 226", 6, "Group study", "This room is available on a first-come, first-served basis.", "walk-in"],
+      ["Reading Room", 12, "Seminar room", "Ask at the circulation desk to reserve this room.", "ask-staff"],
     ],
   },
   {
@@ -182,10 +210,12 @@ export const fakePlaces: Places = {
 /** Made-up rooms and bookings for any library, fake or from the library feed. */
 export const fakeRooms = {
   async rooms(slug, date) {
-    const rooms = roomsOf(slug).map(([name, capacity, type, description], i) => {
+    const rooms = roomsOf(slug).map(([name, capacity, type, description, access, bookingUrl], i) => {
       const id = `${slug}-${i + 1}`;
-      // About 40% of hours are booked, in whole hours like real bookings.
-      const slots = SLOT_STARTS.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
+      // About 40% of hours are booked, in whole hours like real bookings; a room not on LibCal has no slots.
+      const slots = access
+        ? []
+        : SLOT_STARTS.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
       return {
         id,
         name,
@@ -197,8 +227,9 @@ export const fakeRooms = {
         noise: type === "Carrel" ? "Silent" : "Conversational",
         description,
         // A real, generic LibCal page, so no made-up room id leads to a broken one.
-        bookingUrl: "https://libcal.library.harvard.edu/reserve",
+        bookingUrl: access ? bookingUrl : "https://libcal.library.harvard.edu/reserve",
         slots,
+        access,
       };
     });
     return { rooms, fetchedAt: new Date().toISOString() };
