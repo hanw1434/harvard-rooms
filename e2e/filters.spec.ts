@@ -42,10 +42,12 @@ test("a map pin opens its library with the filters", async ({ page }) => {
 });
 
 test("home counts only rooms that fit the group", async ({ page }) => {
-  await page.goto("/?size=20"); // no room seats 20
+  await page.goto("/?size=8");
 
   await expect(libraryRows(page)).toHaveCount(8);
-  for (const row of await libraryRows(page).all()) await expect(row).toContainText(/0 rooms free now|Closed/);
+  // None of these seats 8 (Cabot's 3-seat studio is hidden anyway).
+  for (const name of ["Cabot Science Library", "Fine Arts Library", "Loeb Music Library", "Tozzer Library"])
+    await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free now|Closed/);
 });
 
 test("a chosen date and time is named instead of now", async ({ page }) => {
@@ -142,6 +144,7 @@ test("the filters have visible labels and keep focus while they apply", async ({
 
   for (const label of ["Date", "From", "Group size"]) await expect(filters(page).getByText(label)).toBeVisible();
   const size = filters(page).getByLabel("Group size");
+  await expect(size.getByRole("option")).toHaveText(["1", "2", "3", "4", "5", "6", "7", "8+"]);
   await size.focus();
   await size.selectOption("2");
   await expect(page).toHaveURL("/?size=2");

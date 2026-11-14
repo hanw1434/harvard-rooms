@@ -6,8 +6,8 @@ export type Query = Record<string, string | string[] | undefined>;
 /** The query parameters the filters own; any others belong to someone else and are kept as they are. */
 export const FILTERS = ["date", "from", "size"] as const;
 
-/** The largest group size that can be chosen. */
-export const MAX_SIZE = 20;
+/** The largest group size that can be chosen, shown as "8+": rooms that fit 8 or more. */
+export const MAX_SIZE = 8;
 
 export type Filters = {
   date: string;

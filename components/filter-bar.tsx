@@ -35,7 +35,9 @@ export function FilterBar({
         <span>Group size</span>
         <select {...field("size")} value={values.size} className={FIELD}>
           {Array.from({ length: MAX_SIZE }, (_, i) => (
-            <option key={i}>{i + 1}</option>
+            <option key={i} value={i + 1}>
+              {i + 1 === MAX_SIZE ? `${MAX_SIZE}+` : i + 1}
+            </option>
           ))}
         </select>
       </label>
