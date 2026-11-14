@@ -90,6 +90,11 @@ function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; 
             {room.name}
           </h2>
           <p className="mt-1 text-muted">{[room.floor, seats, room.type].filter(Boolean).join(" · ")}</p>
+          {room.eligibility && (
+            <p className="mt-2 w-fit rounded-full border border-border px-2 py-0.5 text-sm font-semibold text-muted">
+              {room.eligibility}
+            </p>
+          )}
         </div>
         <button
           type="button"

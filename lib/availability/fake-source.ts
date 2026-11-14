@@ -20,7 +20,7 @@ const LIBRARIES: {
   address: string;
   /** Hours Sunday to Saturday; null is closed all day. */
   week: Day[];
-  rooms: [name: string, capacity: number, type: keyof typeof AMENITIES][];
+  rooms: [name: string, capacity: number, type: keyof typeof AMENITIES, description?: string][];
 }[] = [
   {
     slug: "andover-harvard",
@@ -32,7 +32,7 @@ const LIBRARIES: {
     rooms: [
       ["Group Study 101", 6, "Group study"],
       ["Group Study 102", 4, "Group study"],
-      ["Seminar Room", 12, "Seminar room"],
+      ["Seminar Room", 12, "Seminar room", "Reserved for Harvard Divinity School affiliates."], // tagged
     ],
   },
   {
@@ -46,8 +46,9 @@ const LIBRARIES: {
       ["Pod A", 4, "Group study"],
       ["Pod B", 4, "Group study"],
       ["Pod C", 6, "Group study"],
-      ["Media Studio", 3, "Media studio"],
       ["Carrel 1", 1, "Carrel"],
+      // Hidden, in LibCal's words for Cabot's real Media Studios.
+      ["Media Studio", 3, "Media studio", "Scheduling through LibCal is a REQUEST that needs to be approved."],
     ],
   },
   {
@@ -181,7 +182,7 @@ export const fakePlaces: Places = {
 /** Made-up rooms and bookings for any library, fake or from the library feed. */
 export const fakeRooms: Rooms = {
   async rooms(slug, date) {
-    const rooms = roomsOf(slug).map(([name, capacity, type], i) => {
+    const rooms = roomsOf(slug).map(([name, capacity, type, description], i) => {
       const id = `${slug}-${i + 1}`;
       // About 40% of hours are booked, in whole hours like real bookings.
       const slots = SLOT_STARTS.map((start) => ({ start, free: hash(`${id} ${date} ${start.slice(0, 2)}`) % 5 >= 2 }));
@@ -194,6 +195,7 @@ export const fakeRooms: Rooms = {
         photoUrl: "/fake-room.svg",
         amenities: AMENITIES[type],
         noise: type === "Carrel" ? "Silent" : "Conversational",
+        description,
         // A real, generic LibCal page, so no made-up room id leads to a broken one.
         bookingUrl: "https://libcal.library.harvard.edu/reserve",
         slots,
