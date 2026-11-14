@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { LibraryBrowser } from "@/components/library-browser";
+import { Updated } from "@/components/updated";
 import { availability, newYorkNow } from "@/lib/availability";
 import { parseFilters } from "@/lib/filters";
 
@@ -16,7 +17,8 @@ export default function Home({ searchParams }: PageProps<"/">) {
 
 async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">) {
   await connection(); // availability is for this moment, so render per request
-  const now = newYorkNow(new Date());
+  const instant = new Date();
+  const now = newYorkNow(instant);
   const dates = await availability.bookableDates(now.date);
   const filters = parseFilters(await searchParams, now, dates);
   // Fails only when the library feed has never loaded; the error is logged and the page says so.
@@ -30,7 +32,12 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
         <FilterBar {...filters} dates={dates} />
       </div>
       {list ? (
-        <LibraryBrowser libraries={list.libraries} search={filters.search} when={freeWhen(filters, now)} />
+        <LibraryBrowser
+          libraries={list.libraries}
+          search={filters.search}
+          when={freeWhen(filters, now)}
+          updated={<Updated fetchedAt={list.fetchedAt} renderedAt={instant.getTime()} />}
+        />
       ) : (
         <p className="text-muted">Library information is unavailable right now.</p>
       )}

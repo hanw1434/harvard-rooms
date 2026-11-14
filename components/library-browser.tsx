@@ -10,9 +10,20 @@ const LibraryMap = dynamic(() => import("./library-map"), { ssr: false });
 
 /**
  * The home page: libraries in a list, and on a map whose pin for the hovered or focused row is highlighted.
- * Both open a library with the page's filters (`search`, "?size=4"); `when` is from freeWhen ("now", "at 2 PM").
+ * Both open a library with the page's filters (`search`, "?size=4"); `when` is from freeWhen ("now", "at 2 PM");
+ * `updated` says how fresh the libraries are.
  */
-export function LibraryBrowser({ libraries, search, when }: { libraries: LibrarySummary[]; search: string; when: string }) {
+export function LibraryBrowser({
+  libraries,
+  search,
+  when,
+  updated,
+}: {
+  libraries: LibrarySummary[];
+  search: string;
+  when: string;
+  updated: React.ReactNode;
+}) {
   const [active, setActive] = useState<string | null>(null);
 
   return (
@@ -21,6 +32,7 @@ export function LibraryBrowser({ libraries, search, when }: { libraries: Library
         <h1 id="libraries" className="text-2xl font-semibold">
           Libraries
         </h1>
+        {updated}
         <ul aria-labelledby="libraries" className="mt-3 divide-y divide-border border-y border-border">
           {libraries.map((library) => (
             <li key={library.slug}>
