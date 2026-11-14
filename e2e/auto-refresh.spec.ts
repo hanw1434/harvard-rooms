@@ -177,7 +177,7 @@ test("a refresh keeps the sort and filters", async ({ page }) => {
   await expect(page.getByRole("form", { name: "Filters" }).getByLabel("Group size")).toHaveValue("2");
 });
 
-test("a refresh keeps a room's panel open when the room stops matching the filters, showing its new state", async ({
+test("a refresh keeps a room's panel open when the room stops matching the filters, still showing its availability", async ({
   page,
 }) => {
   const status = page.getByRole("status");

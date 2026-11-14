@@ -83,7 +83,7 @@ test("the free-now filter names a chosen time", async ({ page }) => {
   await expect(toolbar(page).getByLabel(`Free at ${day} 12 PM`)).toBeVisible();
 });
 
-test("a link to a room opens its panel even when the link's filters hide its block", async ({ page }) => {
+test("a link to a room opens its panel even when the toolbar's filters hide its block", async ({ page }) => {
   await page.goto("/library/lamont?room=lamont-4&type=Group+study"); // Room 330 is a seminar room
 
   await expect(count(page)).toHaveText("4 of 5 rooms");

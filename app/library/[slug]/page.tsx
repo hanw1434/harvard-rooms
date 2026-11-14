@@ -74,7 +74,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
           </Link>
         </div>
       )}
-      {/* Any of the library's rooms, even one the filters hide: a refresh can stop it matching while it is open (#34). */}
+      {/* Any room the service returned, even one the toolbar hides: a refresh can make it stop matching (#34). */}
       <RoomPanel rooms={rooms} date={filters.date} when={when} />
     </>
   );
