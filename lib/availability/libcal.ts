@@ -76,6 +76,13 @@ function parseRooms(html: string): LibCalRoom[] {
     });
 }
 
+/**
+ * Whether a room's description is the rooms list's cut-off one.
+ * shortcut: a trailing "..." is read as cut short; if LibCal marks that another way, a limit in the lost tail (as for
+ * Cabot's Media Studios) is missed, so check the fixtures for it when re-recording.
+ */
+export const cutShort = (room: { description?: string }) => !!room.description?.endsWith("...");
+
 /** A room's description in full, then its features and directions, from the room's own page. */
 function parseDescription(html: string): string {
   // Up to the booking grid, so a <div> within the description can't cut it short.
@@ -118,17 +125,22 @@ export function libcalClient(fetchFn: typeof fetch = fetch) {
     /** Every location on the booking pages, in LibCal's order. */
     locations: async () => parseLocations(await text(`${BASE}/r/accessible`)),
 
-    /** A location's rooms, each description in full: from the room's own page when the list cuts it short. */
+    /**
+     * A location's rooms, each description in full: from the room's own page when the list cuts it short. When that
+     * page can't be read, the description stays cut short (see `cutShort`), and index.ts keeps such a list briefly.
+     */
     async rooms(lid: number): Promise<LibCalRoom[]> {
       const rooms = parseRooms(await text(`${BASE}/r/search?m=s&lid=${lid}&gid=0&capacity=0`));
-      // shortcut: a trailing "..." is read as cut short; if LibCal marks that another way, a limit in the lost tail
-      // (as for Cabot's Media Studios) is missed, so check the fixtures for it when re-recording.
       return Promise.all(
-        rooms.map(async (room) =>
-          room.description?.endsWith("...")
-            ? { ...room, description: parseDescription(await text(`${BASE}/space/${room.id}`)) || undefined }
-            : room,
-        ),
+        rooms.map(async (room) => {
+          if (!cutShort(room)) return room;
+          try {
+            return { ...room, description: parseDescription(await text(`${BASE}/space/${room.id}`)) || undefined };
+          } catch (error) {
+            console.error(`Couldn't read room ${room.id}'s page on LibCal; using its cut-off description.`, error);
+            return room;
+          }
+        }),
       );
     },
 

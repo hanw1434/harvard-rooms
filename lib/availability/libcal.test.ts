@@ -381,8 +381,6 @@ describe("LibCal failures", () => {
     ),
     "Tozzer's rooms answer with an error": ({ url }) =>
       url.searchParams.get("lid") === String(TOZZER) && url.searchParams.get("m") === "s" ? 500 : undefined,
-    // Study Room A: its description is an hours widget the rooms list cuts short.
-    "a Tozzer room's own page answers with an error": ({ url }) => (url.pathname === "/space/153722" ? 500 : undefined),
   };
 
   it.each(Object.entries(failures))("shows Tozzer with no rooms, and the rest as usual, when %s", async (_, answer) => {
@@ -399,6 +397,25 @@ describe("LibCal failures", () => {
     ]);
     expect(rooms).toEqual([]);
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/tozzer-library/), expect.any(Error));
+  });
+
+  it.each([
+    ["answers with an error", 500],
+    ["isn't the page it was", "<html>Maintenance</html>"],
+  ])("reads a room's cut-off description from the rooms list when its own page %s", async (_, body) => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchFn = liveFetch(({ url }) => (url.pathname === "/space/16682" ? body : undefined)); // Media Studio A
+    const { rooms } = await roomsAt("cabot-science-library", "2026-11-13T16:05:00-05:00", fetchFn);
+
+    // The approval wording is in the lost tail, so Studio A shows, untagged; Studio B is still hidden.
+    expect(rooms).toHaveLength(18);
+    expect(rooms.find((room) => room.id === "16682")).toMatchObject({
+      name: "Media Studio A (Room #LL01)",
+      eligibility: null,
+      description: expect.stringMatching(/^Both studios include a camera .* so that the background of the video can be\.\.\.$/),
+    });
+    expect(rooms.map((room) => room.id)).not.toContain("16683");
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/16682/), expect.any(Error));
   });
 
   it("fails when LibCal's locations can't be read, so the page can say so", async () => {

@@ -3,7 +3,7 @@ import { cacheLife } from "next/cache";
 import { cache } from "react";
 import { siteConfig } from "@/lib/site-config";
 import { fakeSource } from "./fake-source";
-import { hasLibCalRooms, libcalClient, libcalRooms, type LibCal } from "./libcal";
+import { cutShort, hasLibCalRooms, libcalClient, libcalRooms, type LibCal } from "./libcal";
 import { feedPlaces, libraryFeedLoader, withFeedDetails } from "./library-feed";
 import { createAvailabilityService, type Source } from "./service";
 
@@ -36,8 +36,11 @@ async function cachedLocations() {
 
 async function cachedRooms(lid: number) {
   "use cache: remote";
-  cacheLife(siteConfig.libcalRoomListCacheLife);
-  return libcal.rooms(lid);
+  const rooms = await libcal.rooms(lid);
+  // A room whose page couldn't be read has only its cut-off description, so its page is asked for again soon.
+  if (rooms.some(cutShort)) cacheLife(siteConfig.libcalRoomListRetryCacheLife);
+  else cacheLife(siteConfig.libcalRoomListCacheLife);
+  return rooms;
 }
 
 async function cachedBookingWindowDays(lid: number) {
