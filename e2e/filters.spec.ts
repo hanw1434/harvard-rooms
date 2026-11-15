@@ -47,7 +47,7 @@ test("home counts only rooms that fit the group", async ({ page }) => {
   await expect(libraryRows(page)).toHaveCount(9);
   // None of these seats 8 (Cabot's 3-seat studio is hidden anyway).
   for (const name of ["Cabot Science Library", "Fine Arts Library", "Loeb Music Library", "Tozzer Library"])
-    await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free now|Closed/);
+    await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free (now|at )|Closed/);
 });
 
 test("a chosen date and time is named instead of now", async ({ page }) => {
@@ -65,6 +65,22 @@ test("a chosen date and time is named instead of now", async ({ page }) => {
   for (const block of await roomBlocks(page).all()) {
     await expect(block).toContainText(new RegExp(`Free at ${day} 12 PM|Next available|No openings soon`));
   }
+});
+
+test("with no time chosen, each library shows the earliest a room is free, and From is blank", async ({ page }) => {
+  await page.goto("/");
+  const date = await tomorrow(page);
+  const day = new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" });
+
+  await page.goto(`/?date=${date}`);
+  await expect(filters(page).getByLabel("From")).toHaveValue("");
+  // Counted at its first free slot that day, not at this time of day.
+  const lamont = libraryRows(page).filter({ hasText: "Lamont Library" });
+  await expect(lamont).toContainText(new RegExp(`[1-9]\\d* rooms? free at ${day} \\d`));
+
+  await lamont.click();
+  await expect(filters(page).getByLabel("From")).toHaveValue("");
+  await expect(roomBlocks(page).first()).toContainText(`Free at ${day} `);
 });
 
 test("changing a filter keeps the page's other parameters", async ({ page }) => {
@@ -121,7 +137,7 @@ test("quick changes in a row all apply, even while the page is still catching up
   await expect(filters(page).getByLabel("From")).toHaveValue("13:00");
 });
 
-test("invalid filters fall back to today, now and a group of one", async ({ page }) => {
+test("invalid filters fall back to today, the earliest free time and a group of one", async ({ page }) => {
   const errors: Error[] = [];
   page.on("pageerror", (error) => errors.push(error));
 
@@ -130,6 +146,7 @@ test("invalid filters fall back to today, now and a group of one", async ({ page
   await expect(roomBlocks(page)).toHaveCount(5);
   const today = await filters(page).getByLabel("Date").getAttribute("min");
   await expect(filters(page).getByLabel("Date")).toHaveValue(today!);
+  await expect(filters(page).getByLabel("From")).toHaveValue("");
   await expect(filters(page).getByLabel("Group size")).toHaveValue("1");
   await expect(page.getByRole("link", { name: "← All libraries" })).toHaveAttribute("href", "/");
 

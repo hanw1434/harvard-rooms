@@ -4,25 +4,27 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useState } from "react";
 import type { LibrarySummary } from "@/lib/availability";
-import { notOnLibCalLabel } from "./availability-label";
+import { freeWhen, notOnLibCalLabel } from "./availability-label";
 
 // Leaflet needs the browser, so the map is only loaded and drawn client-side.
 const LibraryMap = dynamic(() => import("./library-map"), { ssr: false });
 
 /**
  * The home page: libraries in a list, and on a map whose pin for the hovered or focused row is highlighted.
- * Both open a library with the page's filters (`search`, "?size=4"); `when` is from freeWhen ("now", "at 2 PM");
- * `updated` says how fresh the libraries are.
+ * Both open a library with the page's filters (`search`, "?size=4"). Each says how many rooms are free at its time on
+ * `date` (`now` is the present moment, see freeWhen); `updated` says how fresh the libraries are.
  */
 export function LibraryBrowser({
   libraries,
   search,
-  when,
+  date,
+  now,
   updated,
 }: {
   libraries: LibrarySummary[];
   search: string;
-  when: string;
+  date: string;
+  now: { date: string; from: string };
   updated: React.ReactNode;
 }) {
   const [active, setActive] = useState<string | null>(null);
@@ -57,7 +59,7 @@ export function LibraryBrowser({
                         notOnLibCalLabel(library)
                       ) : (
                         <span className={library.freeNow ? "font-semibold text-accent" : ""}>
-                          {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {when}
+                          {library.freeNow} {library.freeNow === 1 ? "room" : "rooms"} free {freeWhen({ date, from: library.from }, now)}
                         </span>
                       )}
                       {` · ${library.hours}`}

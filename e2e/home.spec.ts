@@ -28,7 +28,7 @@ test("home lists the libraries next to a map of them", async ({ page }) => {
 
   const rows = libraryList(page).getByRole("link");
   await expect(rows).toHaveCount(9);
-  await expect(rows.filter({ hasText: "Cabot Science Library" })).toHaveText(/rooms? free now · |Closed/);
+  await expect(rows.filter({ hasText: "Cabot Science Library" })).toHaveText(/rooms? free (now|at [^·]+) · |Closed/);
   await expect(rows.filter({ hasText: "Closed" }).first()).toBeVisible(); // the fake data always has one closed
 
   await expect(map(page).getByTitle(/Library$/)).toHaveCount(9); // a pin per library, named on hover
