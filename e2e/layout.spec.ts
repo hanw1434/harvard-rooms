@@ -26,7 +26,7 @@ for (const { name, width, height, perRow, mapBesideList, panelFullScreen } of si
     test(`home has the map ${mapBesideList ? "right of" : "above"} the list`, async ({ page }) => {
       await page.goto("/");
       const mapRegion = page.getByRole("region", { name: "Map of libraries" });
-      await expect(mapRegion.getByTitle(/Library$/)).toHaveCount(8);
+      await expect(mapRegion.getByTitle(/Library$/)).toHaveCount(9);
 
       const map = await box(mapRegion);
       const list = await box(page.getByRole("list", { name: "Libraries" }));

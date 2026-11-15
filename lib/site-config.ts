@@ -10,13 +10,9 @@ export const siteConfig = {
   dataSource: process.env.DATA_SOURCE ?? (process.env.NODE_ENV === "production" ? "live" : "fake"),
   /**
    * The LibCal sites rooms are booked on, the main one first: it names its locations as the library feed names
-   * libraries, and its booking window is the date picker's. Countway's own site has one location, "Countway Study
-   * Rooms"; `library` is the slug of the library all of a site's locations belong to.
+   * libraries, and its booking window is the date picker's.
    */
-  libcalSites: [
-    { base: "https://libcal.library.harvard.edu", name: "main site" },
-    { base: "https://libcal.countway.harvard.edu", name: "Countway", library: "countway-library" },
-  ],
+  libcalSites: [{ base: "https://libcal.library.harvard.edu", name: "main site" }],
   /** Every request to LibCal, the library feed or GitHub gives up after this many seconds. */
   requestTimeout: 5,
   /**

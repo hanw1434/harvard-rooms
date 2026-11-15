@@ -3,10 +3,13 @@ import { availabilityLabel } from "./availability-label";
 import { RoomLink } from "./room-panel";
 import { TodayStrip } from "./today-strip";
 
-/** One room at a glance: name, floor and seats, when it is free, and its day as a strip. Clicking it opens its panel. */
+/**
+ * One room at a glance: name, floor and seats, when it is free, and its day as a strip; a room not on LibCal says how
+ * it is had instead. Clicking it opens its panel.
+ */
 export function RoomBlock({ room, date, when }: { room: Room; date: string; when: string }) {
   const seats = `${room.capacity} ${room.capacity === 1 ? "seat" : "seats"}`;
-  const emphasis = room.freeNow ? "text-accent" : room.nextAvailable ? "" : "text-muted";
+  const emphasis = room.freeNow ? "text-accent" : room.nextAvailable || room.access ? "" : "text-muted";
 
   return (
     <div className="relative flex h-full flex-col gap-3 rounded-lg border border-border p-4">
@@ -22,9 +25,11 @@ export function RoomBlock({ room, date, when }: { room: Room; date: string; when
         )}
       </div>
       <p className={`font-semibold ${emphasis}`}>{availabilityLabel(room, date, when)}</p>
-      <div className="mt-auto">
-        <TodayStrip slots={room.slots} />
-      </div>
+      {!room.access && (
+        <div className="mt-auto">
+          <TodayStrip slots={room.slots} />
+        </div>
+      )}
     </div>
   );
 }

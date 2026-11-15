@@ -99,7 +99,7 @@ describe("GitHub alerts", () => {
     expect(github.requests).toHaveLength(2);
 
     // Another kind isn't held back.
-    await alert({ ...ALERT, title: "Alert: LibCal Countway unreachable" });
+    await alert({ ...ALERT, title: "Alert: LibCal main site refusing requests" });
     expect(github.requests).toHaveLength(4);
 
     now += 1;

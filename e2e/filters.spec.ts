@@ -44,7 +44,7 @@ test("a map pin opens its library with the filters", async ({ page }) => {
 test("home counts only rooms that fit the group", async ({ page }) => {
   await page.goto("/?size=8");
 
-  await expect(libraryRows(page)).toHaveCount(8);
+  await expect(libraryRows(page)).toHaveCount(9);
   // None of these seats 8 (Cabot's 3-seat studio is hidden anyway).
   for (const name of ["Cabot Science Library", "Fine Arts Library", "Loeb Music Library", "Tozzer Library"])
     await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free now|Closed/);
@@ -134,7 +134,7 @@ test("invalid filters fall back to today, now and a group of one", async ({ page
   await expect(page.getByRole("link", { name: "← All libraries" })).toHaveAttribute("href", "/");
 
   await page.goto("/?size=0&date=tomorrow");
-  await expect(libraryRows(page)).toHaveCount(8);
+  await expect(libraryRows(page)).toHaveCount(9);
   await expect(libraryRows(page).first()).toHaveAttribute("href", /^\/library\/[a-z-]+$/);
   expect(errors).toEqual([]);
 });

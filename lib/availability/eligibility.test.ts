@@ -47,10 +47,30 @@ describe("eligibility", () => {
   it.each([
     "Harvard Divinity School affiliates only.",
     "HARVARD DIVINITY SCHOOL AFFILIATES ONLY",
-    "This room is reserved for HDS students.",
     "Open to Harvard Divinity School students, faculty and staff only.",
   ])("tags a room limited to one school's affiliates: %s", (text) => {
     expect(eligibility(text)).toEqual({ hidden: false, tag: "Divinity affiliates" });
+  });
+
+  it("tags a room limited to one school's students", () => {
+    expect(eligibility("This room is reserved for HDS students.")).toEqual({ hidden: false, tag: "Divinity students" });
+  });
+
+  // Real wording from the library feed's "what you need to know" (fixtures/library-feed-rooms.json), after the
+  // room type, as the service passes it.
+  it.each([
+    ["Group Study Room\nReservations available for HGSE Students only\nReservable for up to 4 hrs/day for group study", "HGSE students"], // Gutman 133
+    ["Group Study Room\nThis room may only be booked by HKS students.", "HKS students"], // HKS G-21B
+    ["Group Study Room\nThis room may only be booked by HKS affiliates.", "HKS affiliates"], // HKS G-21A
+  ])("tags a feed room as its library says: %s", (text, tag) => {
+    expect(eligibility(text)).toEqual({ hidden: false, tag });
+  });
+
+  it.each([
+    "Group Study Room\nLocated on the 2nd floor landing of the main staircase from the first floor lobby\nThis room is only available evenings and weekends.", // Lamont 220
+    "Group Study Room\nStudents can keep their materials at a specific desk/table long-term by notifying library staff.", // Ernst Mayr Reference Room
+  ])("shows a feed room with no limit on who may use it untagged: %s", (text) => {
+    expect(eligibility(text)).toEqual({ hidden: false, tag: null });
   });
 
   // Made up too: no room on LibCal says this today.

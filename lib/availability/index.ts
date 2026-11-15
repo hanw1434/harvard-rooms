@@ -87,12 +87,13 @@ const cachedSites: LibCal[] = sites.map(({ base }) =>
 );
 
 const feed = cache(cachedFeed);
+const onLibCal = hasLibCalRooms(cachedSites);
 
 const sources: Record<string, Source> = {
   fake: fakeSource,
   live: {
-    ...feedPlaces(feed, hasLibCalRooms(cachedSites)),
-    ...withFeedDetails(libcalRooms(cachedSites), feed),
+    ...feedPlaces(feed, onLibCal),
+    ...withFeedDetails(libcalRooms(cachedSites), feed, onLibCal),
   },
 };
 

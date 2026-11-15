@@ -529,6 +529,48 @@ describe("eligibility", () => {
   });
 });
 
+describe("rooms not on LibCal", () => {
+  // Rooms from the library feed: no slots, and how each is had in place of free times.
+  const walkIn: SourceRoom = { id: "220", name: "Lamont 220", capacity: 6, slots: [], access: "walk-in" };
+  const bookElsewhere: SourceRoom = {
+    id: "133",
+    name: "Gutman 133",
+    capacity: 6,
+    slots: [],
+    access: "book-elsewhere",
+    bookingUrl: "https://reservations.gse.harvard.edu/",
+  };
+  const askStaff: SourceRoom = { id: "496", name: "Agassiz Room", capacity: 12, slots: [], access: "ask-staff" };
+
+  it("are never free now, and are counted as walk-in or booked elsewhere, if they fit the group", async () => {
+    const source = stubSource([{ slug: "gutman", rooms: [walkIn, bookElsewhere, askStaff] }, { slug: "cabot", rooms: [room(4)] }]);
+
+    const forOne = await listAt(source, "2026-11-13T14:37:00-05:00");
+    const forEight = await listAt(source, "2026-11-13T14:37:00-05:00", 8);
+
+    expect(forOne.libraries).toMatchObject([
+      { slug: "cabot", freeNow: 1, walkIn: 0, bookElsewhere: 0 },
+      { slug: "gutman", freeNow: 0, walkIn: 1, bookElsewhere: 2, roomsLoaded: true },
+    ]);
+    expect(forEight.libraries[1]).toMatchObject({ freeNow: 0, walkIn: 0, bookElsewhere: 1 }); // the Agassiz Room
+  });
+
+  it("have no next free time or free stretch, and come after rooms with a known free time", async () => {
+    const source = stubSource([
+      { slug: "cabot", rooms: [walkIn, room(4, times("09:00", "22:00"), "Booked"), room(4, ["14:30"], "Later")] },
+    ]);
+
+    const list = await roomsAt(source, "cabot", "2026-11-13T14:37:00-05:00");
+
+    expect(list!.rooms.map(({ name, freeNow, nextAvailable, longestFree }) => [name, freeNow, nextAvailable, longestFree])).toEqual([
+      ["Later", false, { date: "2026-11-13", time: "14:45" }, 435],
+      ["Booked", false, null, 0],
+      ["Lamont 220", false, null, 0],
+    ]);
+    expect(list!.rooms[2]).toMatchObject({ access: "walk-in", slots: [] });
+  });
+});
+
 describe("bookable dates", () => {
   it("run from today to the end of the source's booking window", async () => {
     const source = { ...stubSource([]), bookingWindowDays: async () => 3 };

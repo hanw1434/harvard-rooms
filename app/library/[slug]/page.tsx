@@ -64,7 +64,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
               ? `${shown.length} of ${roomCount(rooms.length)}`
               : roomCount(shown.length)}
         </p>
-        <TodayStripKey />
+        {rooms.some((room) => !room.access) && <TodayStripKey />}
       </div>
       {shown.length || !sortFilter.filtered ? (
         <RoomGrid rooms={shown} date={filters.date} when={when} />

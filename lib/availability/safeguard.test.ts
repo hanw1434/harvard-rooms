@@ -204,24 +204,24 @@ describe("alerts", () => {
   });
 
   it.each([403, 429])("reports a site answering %i as refusing, recommending asking for API access", async (status) => {
-    const { alerts, refresh } = failing(() => new HttpError(URL_503, status), "Countway");
+    const { alerts, refresh } = failing(() => new HttpError(URL_503, status), "test site");
 
     for (let i = 0; i < 3; i++) await refresh();
 
-    expect(alerts.map((alert) => alert.title)).toEqual(["Alert: LibCal Countway refusing requests"]);
+    expect(alerts.map((alert) => alert.title)).toEqual(["Alert: LibCal test site refusing requests"]);
     expect(alerts[0].body).toMatch(/`availabilityCacheLife`.*`libcalBackoff`.*ask Harvard Library for API access/);
   });
 
   it("reports a page it can't read at once: LibCal's format has changed", async () => {
     const { alerts, refresh } = failing(
       () => new FormatError(URL_503, new Error("No availability in LibCal's page")),
-      "Countway",
+      "test site",
     );
 
     await refresh();
 
     expect(alerts).toHaveLength(1);
-    expect(alerts[0].title).toBe("Alert: LibCal Countway page format changed");
+    expect(alerts[0].title).toBe("Alert: LibCal test site page format changed");
     expect(alerts[0].body).toContain(`${URL_503} couldn't be read: No availability in LibCal's page`);
     expect(alerts[0].body).toMatch(/re-record the fixtures.*`lib\/availability\/libcal\.ts`/);
   });
