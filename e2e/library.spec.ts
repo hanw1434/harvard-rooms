@@ -12,7 +12,7 @@ test("a library page shows each room as a block: name, floor, seats, when it is 
   for (const block of await roomBlocks(page).all()) {
     await expect(block.getByRole("heading", { level: 2 })).toBeVisible();
     await expect(block).toContainText(/Floor \d · \d+ seats?/);
-    await expect(block).toContainText(/Free now|Next available \S+|No openings soon/);
+    await expect(block).toContainText(/Free (now|at )|Next available \S+|No openings soon/);
     await expect(block.getByRole("img")).toHaveAccessibleName(/^(Free \d.+|Fully booked)$/);
   }
 });

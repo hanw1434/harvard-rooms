@@ -4,6 +4,8 @@ const toolbar = (page: Page) => page.getByRole("form", { name: "Sort and filter 
 const roomBlocks = (page: Page) => page.getByRole("list", { name: "Rooms" }).getByRole("listitem");
 const roomNames = (page: Page) => roomBlocks(page).getByRole("heading", { level: 2 });
 const count = (page: Page) => page.getByRole("status");
+/** The free-now filter, "Free at 8 PM" when it isn't a quarter hour (the next slot is shown then). */
+const FREE_NOW = /^Free (now|at .+)$/;
 
 // Lamont's fake rooms: B-30 (6 seats, Floor 1), B-31 (6, Floor 1), B-32 (4, Floor 2) and Room 340 (2, Floor 3) are
 // group study rooms, Room 330 (8, Floor 2) is a seminar room.
@@ -57,15 +59,15 @@ test("free-now and minimum free time filters keep only rooms that pass", async (
   await expect(count(page)).toHaveText("5 rooms"); // the rooms stream in after the page loads
   const all = await roomBlocks(page).count();
 
-  await toolbar(page).getByLabel("Free now").check();
+  await toolbar(page).getByLabel(FREE_NOW).check();
   await expect(page).toHaveURL("/library/lamont?free=1");
-  for (const block of await roomBlocks(page).all()) await expect(block).toContainText("Free now");
+  for (const block of await roomBlocks(page).all()) await expect(block).toContainText(/Free (now|at )/);
 
   await toolbar(page).getByLabel("Free for at least").selectOption("2 h");
   await expect(page).toHaveURL("/library/lamont?free=1&minFree=120");
   await expect(count(page)).toHaveText(new RegExp(`^\\d of ${all} rooms$`));
 
-  await toolbar(page).getByLabel("Free now").uncheck();
+  await toolbar(page).getByLabel(FREE_NOW).uncheck();
   await toolbar(page).getByLabel("Free for at least").selectOption("Any");
   await expect(page).toHaveURL("/library/lamont");
   await expect(count(page)).toHaveText(`${all} rooms`);
@@ -127,7 +129,7 @@ test("invalid sort and filters are ignored", async ({ page }) => {
 
   await expect(count(page)).toHaveText("5 rooms");
   await expect(toolbar(page).getByLabel("Sort by")).toHaveValue("soonest");
-  await expect(toolbar(page).getByLabel("Free now")).not.toBeChecked();
+  await expect(toolbar(page).getByLabel(FREE_NOW)).not.toBeChecked();
   await expect(toolbar(page).getByLabel("Free for at least")).toHaveValue("");
   await expect(toolbar(page).getByLabel("Type")).toHaveValue("");
   expect(errors).toEqual([]);
@@ -137,7 +139,7 @@ test("the toolbar has visible labels, keeps focus while it applies, and fits a 3
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/library/lamont");
 
-  for (const label of ["Sort by", "Free now", "Free for at least", "Type", "Floor"]) {
+  for (const label of ["Sort by", FREE_NOW, "Free for at least", "Type", "Floor"]) {
     await expect(toolbar(page).getByText(label, { exact: true })).toBeVisible();
   }
   const sort = toolbar(page).getByLabel("Sort by");

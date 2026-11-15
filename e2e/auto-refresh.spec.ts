@@ -200,5 +200,5 @@ test("a refresh keeps a room's panel open when the room stops matching the filte
   await expect(status).toHaveText("1 of 5 rooms");
   await expect(panel).toBeVisible();
   await expect(book).toBeFocused();
-  await expect(panel.getByText(/^(Free now|Next available|No openings soon)/)).toBeVisible();
+  await expect(panel.getByText(/^(Free (now|at )|Next available|No openings soon)/)).toBeVisible();
 });

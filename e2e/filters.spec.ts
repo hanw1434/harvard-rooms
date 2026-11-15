@@ -47,7 +47,7 @@ test("home counts only rooms that fit the group", async ({ page }) => {
   await expect(libraryRows(page)).toHaveCount(9);
   // None of these seats 8 (Cabot's 3-seat studio is hidden anyway).
   for (const name of ["Cabot Science Library", "Fine Arts Library", "Loeb Music Library", "Tozzer Library"])
-    await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free now|Closed/);
+    await expect(libraryRows(page).filter({ hasText: name })).toContainText(/0 rooms free (now|at )|Closed/);
 });
 
 test("a chosen date and time is named instead of now", async ({ page }) => {
