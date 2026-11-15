@@ -1,7 +1,6 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
-import { freeWhen } from "@/components/availability-label";
 import { FilterBar } from "@/components/filter-bar";
 import { LibraryBrowser } from "@/components/library-browser";
 import { Updated } from "@/components/updated";
@@ -39,7 +38,8 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
         <LibraryBrowser
           libraries={list.libraries}
           search={filters.search}
-          when={freeWhen(filters, now)}
+          date={filters.date}
+          now={now}
           updated={
             <Updated
               fetchedAt={list.fetchedAt}

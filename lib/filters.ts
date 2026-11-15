@@ -13,15 +13,19 @@ export const MAX_SIZE = 8;
 
 export type Filters = {
   date: string;
+  /** The chosen time; with none, the time to look for the earliest free room from (see `earliest`). */
   from: string;
+  /** No time was chosen, so each library is shown at the earliest a room that fits is free from `from` on. */
+  earliest: boolean;
   size: number;
   /** The given, valid filters as a query string ("?size=4"), to carry in links; "" when none were given. */
   search: string;
 };
 
 /**
- * The filters in a page's query; each missing or invalid one falls back to its default: today, the next quarter hour
- * (a slot that has begun can't be booked, so at 7:50 PM it's 8 PM), a group of one.
+ * The filters in a page's query; each missing or invalid one falls back to its default: today, the earliest a room is
+ * free (from the next quarter hour today, as a slot that has begun can't be booked; from midnight on another day), a
+ * group of one.
  */
 export function parseFilters(
   query: Query,
@@ -43,9 +47,11 @@ export function parseFilters(
     const value = [query[key]].flat()[0];
     if (value !== undefined && valid[key](value)) given.set(key, value);
   }
+  const date = given.get("date") ?? now.date;
   return {
-    date: given.get("date") ?? now.date,
-    from: given.get("from") ?? nextSlot(now.from),
+    date,
+    from: given.get("from") ?? (date === now.date ? nextSlot(now.from) : "00:00"),
+    earliest: !given.has("from"),
     size: Number(given.get("size") ?? 1),
     search: given.size ? `?${given}` : "",
   };

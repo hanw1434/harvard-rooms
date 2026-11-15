@@ -69,9 +69,18 @@ export type Places = Pick<Source, "libraries" | "hours">;
 /** The part of a Source about rooms and their availability (fake, or LibCal). */
 export type Rooms = Omit<Source, keyof Places>;
 
-export type LibraryQuery = { date: string; from: string; size: number };
+export type LibraryQuery = {
+  date: string;
+  from: string;
+  size: number;
+  /** No time was chosen: each library is shown at the first slot from `from` on that a room that fits is free in, or
+   * at opening if that's later and none is. */
+  earliest?: boolean;
+};
 
 export type LibrarySummary = SourceLibrary & {
+  /** The time it is shown at: the chosen one, or the earliest a room is free (see LibraryQuery's `earliest`). */
+  from: string;
   /** Open at the from-time. */
   open: boolean;
   /** Today's hours when open ("9 AM – 10 PM"). */
@@ -185,17 +194,22 @@ export function createAvailabilityService(source: Source) {
   }
 
   /** A library at the from-time, and its rooms that fit the group, with slots within opening hours. */
-  async function summarize(library: SourceLibrary, { date, from, size }: LibraryQuery) {
-    const fromSlot = slotOf(from);
+  async function summarize(library: SourceLibrary, { date, from: start, size, earliest }: LibraryQuery) {
     const [hours, loaded] = await Promise.all([source.hours(library.slug, date), source.rooms(library.slug, date)]);
-    const open = !!hours && hours.open <= from && from < hours.close;
     // Rooms only faculty or staff may book, or that can't be booked online, are never shown.
-    const fitting = (loaded?.rooms ?? []).flatMap((room) => {
+    const fits = (loaded?.rooms ?? []).flatMap((room) => {
       const { hidden, tag } = eligibility(`${room.type ?? ""}\n${room.description ?? ""}`);
       if (hidden || room.capacity < size) return [];
-      const slots = withinHours(room.slots, hours);
-      return [{ ...room, eligibility: tag, slots, freeNow: open && slots.some((s) => s.start === fromSlot && s.free) }];
+      return [{ ...room, eligibility: tag, slots: withinHours(room.slots, hours) }];
     });
+    const firstFree = fits.flatMap((room) => room.slots.filter((s) => s.free && s.start >= start).map((s) => s.start));
+    const from = earliest ? (firstFree.sort()[0] ?? (hours && start < hours.open ? hours.open : start)) : start;
+    const fromSlot = slotOf(from);
+    const open = !!hours && hours.open <= from && from < hours.close;
+    const fitting = fits.map((room) => ({
+      ...room,
+      freeNow: open && room.slots.some((s) => s.start === fromSlot && s.free),
+    }));
     const freeNow = fitting.filter((room) => room.freeNow).length;
     const walkIn = fitting.filter((room) => room.access === "walk-in").length;
     const bookElsewhere = fitting.filter((room) => room.access && room.access !== "walk-in").length;
@@ -203,7 +217,7 @@ export function createAvailabilityService(source: Source) {
       ? `${formatTime(hours.open)} – ${formatTime(hours.close)}`
       : await closedLabel(library.slug, date, from, hours);
     return {
-      summary: { ...library, open, hours: label, freeNow, walkIn, bookElsewhere, roomsLoaded: !!loaded },
+      summary: { ...library, from, open, hours: label, freeNow, walkIn, bookElsewhere, roomsLoaded: !!loaded },
       rooms: fitting,
       fetchedAt: loaded?.fetchedAt ?? null,
       stale: !!loaded?.stale,
@@ -227,7 +241,7 @@ export function createAvailabilityService(source: Source) {
       const library = (await source.libraries()).find((l) => l.slug === slug);
       if (!library) return null;
       const { summary, rooms, fetchedAt, stale } = await summarize(library, query);
-      const fromSlot = slotOf(query.from);
+      const fromSlot = slotOf(summary.from);
 
       // The next open day and its rooms (null if they couldn't be loaded), fetched once and only if some room has
       // nothing free on the date.
@@ -254,7 +268,7 @@ export function createAvailabilityService(source: Source) {
           return {
             ...room,
             nextAvailable: await nextAvailable(room, later),
-            longestFree: longestFree(later, query.from),
+            longestFree: longestFree(later, summary.from),
           };
         }),
       );

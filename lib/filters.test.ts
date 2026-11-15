@@ -7,8 +7,12 @@ const dates = { first: "2026-11-13", last: "2026-11-27" };
 const parse = (query: Record<string, string | string[] | undefined>) => parseFilters(query, now, dates);
 
 describe("filters from the page address", () => {
-  it("default to today, the next quarter hour and a group of one, with nothing to carry in links", () => {
-    expect(parse({})).toEqual({ date: "2026-11-13", from: "14:45", size: 1, search: "" });
+  it("default to today, the earliest free from the next quarter hour, and a group of one, carrying nothing", () => {
+    expect(parse({})).toEqual({ date: "2026-11-13", from: "14:45", earliest: true, size: 1, search: "" });
+  });
+
+  it("look from midnight on another day, for the earliest free time that day", () => {
+    expect(parse({ date: "2026-11-17" })).toMatchObject({ from: "00:00", earliest: true });
   });
 
   it("start at the next quarter hour, as a slot that has begun can't be booked", () => {
@@ -24,10 +28,11 @@ describe("filters from the page address", () => {
     expect(parse({ date: "2026-11-17", from: "09:15", size: "4" })).toEqual({
       date: "2026-11-17",
       from: "09:15",
+      earliest: false,
       size: 4,
       search: "?date=2026-11-17&from=09%3A15&size=4",
     });
-    expect(parse({ size: "4" })).toEqual({ date: "2026-11-13", from: "14:45", size: 4, search: "?size=4" });
+    expect(parse({ size: "4" })).toEqual({ date: "2026-11-13", from: "14:45", earliest: true, size: 4, search: "?size=4" });
   });
 
   it("allow dates from today to the last day of the booking window", () => {
@@ -49,7 +54,7 @@ describe("filters from the page address", () => {
   it.each(["", "9:00", "24:00", "14:60", "2:30 PM", "14:30:00", "1430"])(
     "fall back to the next quarter hour for the time %j",
     (from) => {
-      expect(parse({ from })).toMatchObject({ from: "14:45", search: "" });
+      expect(parse({ from })).toMatchObject({ from: "14:45", earliest: true, search: "" });
     },
   );
 
@@ -71,6 +76,7 @@ describe("filters from the page address", () => {
     expect(parse({ date: "nope", from: "16:00", size: "99" })).toEqual({
       date: "2026-11-13",
       from: "16:00",
+      earliest: false,
       size: 1,
       search: "?from=16%3A00",
     });

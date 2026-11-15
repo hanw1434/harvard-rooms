@@ -147,6 +147,80 @@ describe("list libraries: hours", () => {
   });
 });
 
+describe("with no time chosen: the earliest a room is free", () => {
+  // As the pages ask: from the next quarter hour today, from midnight on another day.
+  const earliest = (date: string, from: string) => ({ date, from, size: 1, earliest: true });
+  const list = (source: Source, date: string, from: string) =>
+    createAvailabilityService(source).listLibraries(earliest(date, from));
+
+  it("counts rooms at the first slot one is free, on another day from opening", async () => {
+    const source = stubSource([
+      { slug: "cabot", rooms: [room(4, times("09:00", "11:00")), room(4, times("09:00", "10:30"))] },
+    ]);
+
+    const { libraries } = await list(source, "2026-11-14", "00:00");
+
+    expect(libraries[0]).toMatchObject({ from: "10:30", open: true, freeNow: 1, hours: "9 AM – 10 PM" });
+  });
+
+  it("looks only from the given time on, as a slot that has begun can't be booked", async () => {
+    // Both rooms are free at 2:45, before the given time.
+    const source = stubSource([{ slug: "cabot", rooms: [room(4, ["15:00"]), room(4, ["15:00", "15:15"])] }]);
+
+    expect((await list(source, "2026-11-13", "15:00")).libraries[0]).toMatchObject({ from: "15:15", freeNow: 1 });
+  });
+
+  it("counts only rooms that fit the group", async () => {
+    const source = stubSource([{ slug: "cabot", rooms: [room(2), room(6, times("09:00", "12:00"))] }]);
+
+    const query = { ...earliest("2026-11-14", "00:00"), size: 4 };
+    const { libraries } = await createAvailabilityService(source).listLibraries(query);
+
+    expect(libraries[0]).toMatchObject({ from: "12:00", freeNow: 1 });
+  });
+
+  it("falls back to opening time when nothing is free that day", async () => {
+    const source = stubSource([{ slug: "cabot", rooms: [room(4, times("09:00", "22:00"))] }]);
+
+    const { libraries } = await list(source, "2026-11-14", "00:00");
+
+    expect(libraries[0]).toMatchObject({ from: "09:00", open: true, freeNow: 0 });
+  });
+
+  it("stays closed when nothing is free for the rest of the day", async () => {
+    const source = stubSource([{ slug: "cabot", rooms: [room(4)] }]);
+
+    expect((await list(source, "2026-11-13", "22:15")).libraries[0]).toMatchObject({
+      from: "22:15",
+      open: false,
+      hours: "Closed · opens tomorrow 9 AM",
+    });
+  });
+
+  it("keeps a chosen time", async () => {
+    const source = stubSource([{ slug: "cabot", rooms: [room(4, times("09:00", "11:00"))] }]);
+
+    const query = { date: "2026-11-14", from: "09:00", size: 1 };
+    const { libraries } = await createAvailabilityService(source).listLibraries(query);
+
+    expect(libraries[0]).toMatchObject({ from: "09:00", freeNow: 0 });
+  });
+
+  it("gives a library's rooms for that time: free then, or next available after it", async () => {
+    const source = stubSource([
+      { slug: "cabot", rooms: [room(4, times("09:00", "11:00"), "A"), room(4, times("09:00", "10:30"), "B")] },
+    ]);
+
+    const list = await createAvailabilityService(source).listRooms("cabot", earliest("2026-11-14", "00:00"));
+
+    expect(list!.library.from).toBe("10:30");
+    expect(list!.rooms.map(({ name, freeNow, nextAvailable }) => ({ name, freeNow, at: nextAvailable?.time }))).toEqual([
+      { name: "B", freeNow: true, at: "10:30" },
+      { name: "A", freeNow: false, at: "11:00" },
+    ]);
+  });
+});
+
 describe("list libraries: America/New_York time", () => {
   it("uses the Boston date when it is already tomorrow in UTC", async () => {
     // 02:30 UTC on Saturday is 9:30 PM on Friday in Boston, when the library is still open.

@@ -38,7 +38,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const { library, rooms, fetchedAt, stale } = (await availability.listRooms(slug, filters)) ?? notFound();
   const sortFilter = parseSortFilter(query, rooms);
   const shown = sortAndFilter(rooms, sortFilter);
-  const when = freeWhen(filters, now);
+  const when = freeWhen({ date: filters.date, from: library.from }, now);
 
   return (
     <>
