@@ -36,6 +36,11 @@ const pages: { name: string; path: string; ready: (page: Page) => Promise<void> 
     path: "/library/lamont?type=Seminar+room&floor=Floor+1", // Lamont's only seminar room is on Floor 2
     ready: (page) => expect(page.getByText("No rooms match these filters")).toBeVisible(),
   },
+  {
+    name: "page for a library that doesn't exist",
+    path: "/library/nowhere",
+    ready: (page) => expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible(),
+  },
 ];
 
 for (const theme of ["light", "dark"] as const) {

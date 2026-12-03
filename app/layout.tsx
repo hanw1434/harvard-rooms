@@ -10,7 +10,7 @@ const serif = Source_Serif_4({ subsets: ["latin"], variable: "--font-source-seri
 const sans = Source_Sans_3({ subsets: ["latin"], variable: "--font-source-sans" });
 
 export const metadata: Metadata = {
-  title: siteConfig.name,
+  title: { default: siteConfig.name, template: `%s · ${siteConfig.name}` },
   description: siteConfig.subtitle,
 };
 

@@ -13,13 +13,17 @@ export function FilterBar({
   dates,
 }: Pick<Filters, "date" | "from" | "earliest" | "size"> & { dates: { first: string; last: string } }) {
   const { values, field, set } = useQueryForm(FILTERS, { date, from: earliest ? "" : slotOf(from), size: String(size) });
-  // From the date shown, which a quick earlier click may have moved ahead of the page's.
+  // From the date shown, which a quick earlier click may have moved ahead of the page's. Kept within the dates that can
+  // be chosen, as one typed outside them isn't applied: the page would show another day's rooms.
   const dayButton = (days: -1 | 1) => (
     <button
       type="button"
       aria-label={days < 0 ? "Previous day" : "Next day"}
       disabled={!values.date || (days < 0 ? values.date <= dates.first : values.date >= dates.last)}
-      onClick={() => set("date", addDays(values.date, days))}
+      onClick={() => {
+        const day = addDays(values.date, days);
+        set("date", day < dates.first ? dates.first : day > dates.last ? dates.last : day);
+      }}
       className={`${FIELD} text-muted hover:text-accent disabled:opacity-40 disabled:hover:text-muted`}
     >
       <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
@@ -49,7 +53,8 @@ export function FilterBar({
       </div>
       <label className={LABEL}>
         <span>From</span>
-        <input type="time" {...field("from")} step={15 * 60} value={values.from} className={FIELD} />
+        {/* min sets where the quarter hours count from; without it, from the last time typed (1:10 PM). */}
+        <input type="time" {...field("from")} min="00:00" step={15 * 60} value={values.from} className={FIELD} />
       </label>
       <label className={LABEL}>
         <span>Group size</span>

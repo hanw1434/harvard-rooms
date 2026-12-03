@@ -224,7 +224,12 @@ export function createAvailabilityService(source: Source) {
     };
   }
 
+  /** A library by its slug, or null when there is no such library. */
+  const libraryOf = async (slug: string) => (await source.libraries()).find((l) => l.slug === slug) ?? null;
+
   return {
+    library: libraryOf,
+
     async listLibraries(query: LibraryQuery): Promise<LibraryList> {
       const [libraries, missingLibraries] = await Promise.all([source.libraries(), source.missingLibraries()]);
       const results = await Promise.all(libraries.map((library) => summarize(library, query)));
@@ -238,7 +243,7 @@ export function createAvailabilityService(source: Source) {
 
     /** One library's rooms at the from-time, or null when there is no such library. */
     async listRooms(slug: string, query: LibraryQuery): Promise<RoomList | null> {
-      const library = (await source.libraries()).find((l) => l.slug === slug);
+      const library = await libraryOf(slug);
       if (!library) return null;
       const { summary, rooms, fetchedAt, stale } = await summarize(library, query);
       const fromSlot = slotOf(summary.from);

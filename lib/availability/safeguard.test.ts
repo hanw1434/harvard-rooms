@@ -11,7 +11,7 @@ const BACKOFF = siteConfig.libcalBackoff * 1000;
  * A LibCal site that answers a location's availability as `answer` says, counting the requests that reach it: an
  * object (or a promise of one) is its availability, an Error is thrown.
  */
-function fakeSite(answer: (lid: number) => Error | LibCalAvailability | Promise<LibCalAvailability>) {
+function fakeSite(answer: (lid: number, date: string) => Error | LibCalAvailability | Promise<LibCalAvailability>) {
   const site = {
     requests: 0,
     client: {
@@ -19,9 +19,9 @@ function fakeSite(answer: (lid: number) => Error | LibCalAvailability | Promise<
       locations: async () => [],
       rooms: async () => [],
       bookingWindowDays: async () => 14,
-      availability: async (lid: number) => {
+      availability: async (lid: number, date: string) => {
         site.requests++;
-        const result = await answer(lid);
+        const result = await answer(lid, date);
         if (result instanceof Error) throw result;
         return result;
       },
@@ -47,37 +47,40 @@ afterEach(() => {
 });
 
 describe("back-off", () => {
-  it("after a failed refresh, asks the site again only once the back-off is over, by one request", async () => {
+  it("after a failed request, asks that location again only once the back-off is over, by one request", async () => {
     let down = true;
-    const site = fakeSite(() => (down ? new Error("https://libcal.example.edu/r/accessible answered 503") : AVAILABILITY));
+    const site = fakeSite((lid) =>
+      down && lid === 1 ? new Error("https://libcal.example.edu/r/accessible answered 503") : AVAILABILITY,
+    );
     const clock = fakeClock();
     const client = guarded(site.client, { name: "main site", alert: async () => {}, now: () => clock.now });
 
     await expect(client.availability(1, "2026-11-14")).rejects.toThrow(/503/);
     expect(site.requests).toBe(1);
 
-    // Every page view meanwhile is answered without asking LibCal.
+    // Every page view meanwhile is answered without asking LibCal for that location, on any date; others are asked.
     for (const ms of [0, 60_000, BACKOFF - 60_001]) {
       clock.advance(ms); // to 0, 1 min, then a millisecond short of the back-off
       await expect(client.availability(1, "2026-11-14")).rejects.toThrow(/main site/);
-      await expect(client.availability(2, "2026-11-15")).rejects.toThrow(/main site/);
+      await expect(client.availability(1, "2026-11-15")).rejects.toThrow(/main site/);
+      await expect(client.availability(2, "2026-11-14")).resolves.toEqual(AVAILABILITY);
     }
-    expect(site.requests).toBe(1);
+    expect(site.requests).toBe(4); // the failed one, and location 2 three times
 
     // Five minutes on, one request goes out; the others asking while it's out wait for it.
     clock.advance(1);
     down = false;
     const [first, second] = await Promise.allSettled([
       client.availability(1, "2026-11-14"),
-      client.availability(2, "2026-11-15"),
+      client.availability(1, "2026-11-15"),
     ]);
     expect(first).toEqual({ status: "fulfilled", value: AVAILABILITY });
     expect(second.status).toBe("rejected");
-    expect(site.requests).toBe(2);
+    expect(site.requests).toBe(5);
 
     // Back to normal: every request goes out.
-    await expect(client.availability(2, "2026-11-15")).resolves.toEqual(AVAILABILITY);
-    expect(site.requests).toBe(3);
+    await expect(client.availability(1, "2026-11-15")).resolves.toEqual(AVAILABILITY);
+    expect(site.requests).toBe(6);
   });
 
   it("logs each failed request, and not the requests it holds back", async () => {
@@ -94,15 +97,15 @@ describe("back-off", () => {
   it("keeps backing off when a request sent before a failure comes back fine afterwards", async () => {
     let answerSlow!: () => void;
     const slow = new Promise<LibCalAvailability>((resolve) => (answerSlow = () => resolve(AVAILABILITY)));
-    const site = fakeSite((lid) => (lid === 1 ? slow : new HttpError("https://libcal.example.edu/x", 429)));
+    const site = fakeSite((_, date) => (date === "2026-11-14" ? slow : new HttpError("https://libcal.example.edu/x", 429)));
     const client = guarded(site.client, { name: "main site", alert: async () => {}, now: () => 0 });
 
     const first = client.availability(1, "2026-11-14"); // still out when…
-    await client.availability(2, "2026-11-14").catch(() => {}); // …this one is refused
+    await client.availability(1, "2026-11-15").catch(() => {}); // …this one is refused
     answerSlow();
     await first;
 
-    await expect(client.availability(3, "2026-11-14")).rejects.toThrow(/back-off/);
+    await expect(client.availability(1, "2026-11-16")).rejects.toThrow(/back-off/);
     expect(site.requests).toBe(2);
   });
 
@@ -156,18 +159,18 @@ describe("alerts", () => {
       alert: async (alert) => void alerts.push(alert),
       now: () => clock.now,
     });
-    /** Asks for availability as `pages` page views at once, then waits out the back-off. */
-    const refresh = async (pages = 1) => {
-      await Promise.allSettled(Array.from({ length: pages }, (_, i) => client.availability(i, "2026-11-14")));
+    /** Asks for a location's availability on `dates` dates at once, then waits out the back-off. */
+    const refresh = async (dates = 1) => {
+      await Promise.allSettled(Array.from({ length: dates }, (_, i) => client.availability(1, `2026-11-${14 + i}`)));
       clock.advance(BACKOFF);
     };
     return { alerts, refresh };
   }
 
-  it("reports a site unreachable after 3 failed refreshes in a row, counting requests that fail together as one", async () => {
+  it("reports a location unreachable after 3 failed refreshes in a row, counting requests that fail together as one", async () => {
     const { alerts, refresh } = failing(() => new HttpError(URL_503, 503));
 
-    await refresh(6); // a page asks for six libraries at once
+    await refresh(6); // page views asking for six dates at once
     await refresh();
     expect(alerts).toEqual([]);
     await refresh();
@@ -175,7 +178,7 @@ describe("alerts", () => {
     expect(alerts).toHaveLength(1);
     const [{ title, body }] = alerts;
     expect(title).toBe("Alert: LibCal main site unreachable");
-    expect(body).toContain("failed 3 refreshes in a row");
+    expect(body).toContain("failed 3 refreshes in a row for location 1");
     expect(body).toContain("2026-11-14T14:10:00.000Z"); // when: the third failure
     expect(body).toContain("since 2026-11-14T14:00:00.000Z");
     expect(body).toContain("https://libcal.example.edu"); // the site
@@ -201,6 +204,23 @@ describe("alerts", () => {
     expect(alerts).toEqual([]);
     await client.availability(1, "2026-11-14").catch(() => {}); // the third failure since it worked
     expect(alerts.map((alert) => alert.title)).toEqual(["Alert: LibCal main site unreachable"]);
+  });
+
+  it("reports a location that keeps failing even while the site's other locations work", async () => {
+    const clock = fakeClock();
+    const alerts: Alert[] = [];
+    const site = fakeSite((lid) => (lid === 1 ? new HttpError(URL_503, 503) : AVAILABILITY));
+    const client = guarded(site.client, { name: "main site", alert: async (alert) => void alerts.push(alert), now: () => clock.now });
+
+    for (let i = 0; i < 3; i++) {
+      // Each refresh asks for both; the working one is never held back, nor does it reset the other's count.
+      await expect(client.availability(2, "2026-11-14")).resolves.toEqual(AVAILABILITY);
+      await client.availability(1, "2026-11-14").catch(() => {});
+      clock.advance(BACKOFF);
+    }
+
+    expect(alerts.map((alert) => alert.title)).toEqual(["Alert: LibCal main site unreachable"]);
+    expect(alerts[0].body).toContain("failed 3 refreshes in a row for location 1");
   });
 
   it.each([403, 429])("reports a site answering %i as refusing, recommending asking for API access", async (status) => {
