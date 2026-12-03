@@ -207,8 +207,9 @@ export function libcalRooms(sites: LibCal[]): Rooms {
         return {
           rooms: rooms.map((room) => ({
             ...room,
-            // The room's LibCal page, its grid opened on the date (checked: ?date=2026-11-20 shows 20 November).
-            bookingUrl: `${site.base}/space/${room.id}?date=${date}`,
+            // LibCal's list of the room's free times on the date, to tick the ones to book. Not /space/<id>?date=, whose
+            // grid opens on the date but starts a booking at midnight (checked 2 December 2026).
+            bookingUrl: `${site.base}/r/accessible/availability?lid=${lid}&zone=0&gid=0&capacity=0&space=${room.id}&date=${date}`,
             // Every time LibCal doesn't list as free is booked or unavailable, past times today included.
             slots: DAY.map((start) => ({ start, free: free[room.id]?.includes(start) ?? false })),
           })),

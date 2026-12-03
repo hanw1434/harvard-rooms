@@ -30,23 +30,30 @@ export function useQueryForm<K extends string>(keys: readonly K[], page: Record<
     setValues(page);
   }
 
-  function change(event: ChangeEvent<Field>) {
-    const input = event.currentTarget;
-    setValues((values) => ({ ...values, [input.name]: valueOf(input) }));
-    if (!input.checkValidity()) return; // e.g. a year still being typed
+  /** Shows `value` for `key` and applies it ("" removes it from the query). */
+  function set(key: K, value: string) {
+    setValues((values) => ({ ...values, [key]: value }));
     // The URL plus this change and any earlier one still on its way to the URL, in any query form on the page, so
     // quick changes don't undo each other. A field differing from its page value (data-page) is one on its way.
     const params = new URLSearchParams(searchParams);
     for (const field of document.querySelectorAll<Field>("[data-page]")) {
-      if (field !== input && (valueOf(field) === field.dataset.page || !field.checkValidity())) continue;
+      if (field.name === key || valueOf(field) === field.dataset.page || !field.checkValidity()) continue;
       if (valueOf(field)) params.set(field.name, valueOf(field));
       else params.delete(field.name);
     }
+    if (value) params.set(key, value);
+    else params.delete(key);
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }
 
-  return { values, field: (key: K) => ({ name: key, "data-page": page[key], onChange: change }) };
+  function change(event: ChangeEvent<Field>) {
+    const input = event.currentTarget;
+    if (input.checkValidity()) set(input.name as K, valueOf(input));
+    else setValues((values) => ({ ...values, [input.name]: valueOf(input) })); // e.g. a year still being typed
+  }
+
+  return { values, set, field: (key: K) => ({ name: key, "data-page": page[key], onChange: change }) };
 }
 
 /**

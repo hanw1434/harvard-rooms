@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toTime } from "@/lib/time";
-import { freeRanges, freeTimeLabel } from "./today-strip";
+import { freeRanges, freeTimeLabel, markers } from "./today-strip";
 
 /** 15-minute slots from one hour up to another, all free or all booked. */
 function slotsBetween(from: number, to: number, free: boolean) {
@@ -42,5 +42,29 @@ describe("free time ranges, as the room panel lists them", () => {
 
   it("lists none when the room is fully booked", () => {
     expect(freeRanges(slotsBetween(9, 17, false))).toEqual([]);
+  });
+});
+
+describe("today strip: a marker every 6 hours", () => {
+  it("marks midnight, 6 AM, noon and 6 PM inside the day, at their place along it", () => {
+    expect(markers("00:00", "24:00")).toEqual([
+      { time: "06:00", at: 0.25, labelled: true },
+      { time: "12:00", at: 0.5, labelled: true },
+      { time: "18:00", at: 0.75, labelled: true },
+    ]);
+  });
+
+  it("leaves out the ends, and labels only markers clear of the ends' own labels", () => {
+    // 9 AM–10 PM: noon is 3 of 13 hours in.
+    expect(markers("09:00", "22:00")).toMatchObject([
+      { time: "12:00", labelled: true },
+      { time: "18:00", labelled: true },
+    ]);
+    // 11 AM–10 PM: noon is an hour in, too close to "11 AM" to label.
+    expect(markers("11:00", "22:00")).toMatchObject([
+      { time: "12:00", labelled: false },
+      { time: "18:00", labelled: true },
+    ]);
+    expect(markers("06:00", "12:00")).toEqual([]);
   });
 });
