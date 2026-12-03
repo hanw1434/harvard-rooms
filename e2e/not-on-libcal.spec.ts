@@ -30,7 +30,7 @@ test("each room not on LibCal says how it is had, and who may book it, in place 
   ]);
   await expect(roomBlocks(page).filter({ hasText: "HGSE students" })).toHaveText(/Room 133/);
   await expect(roomBlocks(page).getByRole("img")).toHaveCount(0); // no day strips
-  await expect(page.getByText(/Closed all day|Fully booked/)).toHaveCount(0);
+  await expect(roomBlocks(page).getByText(/^(Closed|Fully booked)$/)).toHaveCount(0);
 });
 
 test("a room booked elsewhere links there from its panel, which says what to know; one reserved by staff has no link", async ({

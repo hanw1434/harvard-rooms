@@ -1,9 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDays } from "../lib/time";
 
 const firstBlock = (page: Page) => page.getByRole("list", { name: "Rooms" }).getByRole("listitem").first();
 
 test("clicking a room's block opens its panel, with a Book a room link to LibCal in a new tab", async ({ page }) => {
-  await page.goto("/library/lamont");
+  // Tomorrow, as today's free times are only the rest of the day, none after closing.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  await page.goto(`/library/lamont?date=${addDays(today, 1)}`);
   const name = await firstBlock(page).getByRole("heading", { level: 2 }).innerText();
 
   await firstBlock(page).click();

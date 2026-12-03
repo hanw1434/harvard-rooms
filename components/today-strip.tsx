@@ -26,22 +26,30 @@ export function freeTimeLabel(slots: Slot[]): string {
 }
 
 /**
- * Midnight, 6 AM, noon and 6 PM between a day's start and end, each at its place along it (0 to 1). One within a fifth
- * of either end isn't labelled, as its label would run into the end's.
+ * How far along the strip (0 to 1) a marker's label must sit from an end labelled `label`: that label's width, half a
+ * marker's label and a gap. shortcut: widths are estimated for 12 px Source Sans (6 px a character, a marker's label
+ * up to 30 px) on the narrowest strip (220 px, the 4-column grid); measure again if the font or grid changes.
+ */
+const clearance = (label: string) => (label.length * 6 + 15 + 6) / 220;
+
+/**
+ * Midnight, 6 AM, noon and 6 PM between a day's start and end, each at its place along it (0 to 1). One too close to
+ * either end isn't labelled, as its label would run into the end's.
  */
 export function markers(start: string, end: string) {
   const [from, to] = [toMinutes(start), toMinutes(end)];
+  const [first, last] = [clearance(formatTime(start)), clearance(formatTime(end))];
   const result = [];
   for (let minutes = (Math.floor(from / 360) + 1) * 360; minutes < to; minutes += 360) {
     const at = (minutes - from) / (to - from);
-    result.push({ time: toTime(minutes), at, labelled: at >= 0.2 && at <= 0.8 });
+    result.push({ time: toTime(minutes), at, labelled: at >= first && 1 - at >= last });
   }
   return result;
 }
 
 /** A room's day from opening to closing: free time solid, booked time hatched, a marker every 6 hours. */
 export function TodayStrip({ slots }: { slots: Slot[] }) {
-  if (!slots.length) return <p className="text-sm text-muted">Closed all day</p>;
+  if (!slots.length) return <p className="text-sm text-muted">Closed</p>;
   const runs = slotRuns(slots);
   const marks = markers(runs[0].start, runs[runs.length - 1].end);
   // shortcut: runs sit end to end, so a gap in a source's slots would be squeezed out; place runs by time if a source has gaps.

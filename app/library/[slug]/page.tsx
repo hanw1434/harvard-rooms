@@ -13,6 +13,7 @@ import { Updated } from "@/components/updated";
 import { availability, newYorkNow } from "@/lib/availability";
 import { parseFilters } from "@/lib/filters";
 import { parseSortFilter, sortAndFilter } from "@/lib/sort-filter";
+import { nextSlot } from "@/lib/time";
 
 export default function LibraryPage({ params, searchParams }: PageProps<"/library/[slug]">) {
   return (
@@ -35,7 +36,11 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const dates = await availability.bookableDates(now.date);
   const query = await searchParams;
   const filters = parseFilters(query, now, dates);
-  const { library, rooms, fetchedAt, stale } = (await availability.listRooms(slug, filters)) ?? notFound();
+  const { library, rooms: listed, fetchedAt, stale } = (await availability.listRooms(slug, filters)) ?? notFound();
+  // Today, only the rest of the day: a slot that has begun can't be booked.
+  const rooms = listed.map((room) =>
+    filters.date === now.date ? { ...room, slots: room.slots.filter((slot) => slot.start >= nextSlot(now.from)) } : room,
+  );
   const sortFilter = parseSortFilter(query, rooms);
   const shown = sortAndFilter(rooms, sortFilter);
   const when = freeWhen({ date: filters.date, from: library.from }, now);
