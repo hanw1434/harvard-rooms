@@ -103,6 +103,22 @@ test("the arrows by the date go a day back or ahead, within the dates that can b
   await page.goto(`/?date=${last}`);
   await expect(filters(page).getByRole("button", { name: "Next day" })).toBeDisabled();
   await expect(filters(page).getByRole("button", { name: "Previous day" })).toBeEnabled();
+
+  // From a date typed past the last one, which isn't applied, the arrow goes to the last date, not to another unbookable one.
+  await filters(page).getByLabel("Date").fill(addDays(last!, 10));
+  await filters(page).getByRole("button", { name: "Previous day" }).click();
+  await expect(page).toHaveURL(`/?date=${last}`);
+  await expect(filters(page).getByLabel("Date")).toHaveValue(last!);
+});
+
+test("a From time off the quarter hour isn't applied, and doesn't stop the next one from applying", async ({ page }) => {
+  await page.goto("/library/lamont");
+  const from = filters(page).getByLabel("From");
+
+  await from.fill("13:10");
+  await from.fill("15:00");
+
+  await expect(page).toHaveURL("/library/lamont?from=15%3A00");
 });
 
 test("changing a filter keeps the page's other parameters", async ({ page }) => {

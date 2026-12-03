@@ -24,5 +24,13 @@ test("a library page shows each room as a block: name, floor, seats, when it is 
 test("an unknown library is not found", async ({ page }) => {
   await page.goto("/library/nowhere");
 
-  await expect(page.getByText("This page could not be found.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Page not found");
+  await expect(page.getByRole("link", { name: "See all libraries" })).toHaveAttribute("href", "/");
+  await expect(page).toHaveTitle("Not found · Study Rooms");
+});
+
+test("a library page is titled with the library's name, so moving to it is announced", async ({ page }) => {
+  await page.goto("/library/lamont");
+
+  await expect(page).toHaveTitle("Lamont Library · Study Rooms");
 });

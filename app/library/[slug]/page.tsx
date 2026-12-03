@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -14,6 +15,12 @@ import { availability, newYorkNow } from "@/lib/availability";
 import { parseFilters } from "@/lib/filters";
 import { parseSortFilter, sortAndFilter } from "@/lib/sort-filter";
 import { nextSlot } from "@/lib/time";
+
+/** The library's name as the page title, so moving to its page is announced; the site's name if it can't be had. */
+export async function generateMetadata({ params }: PageProps<"/library/[slug]">): Promise<Metadata> {
+  const library = await availability.library((await params).slug).catch(() => undefined);
+  return library ? { title: library.name } : library === null ? { title: "Not found" } : {};
+}
 
 export default function LibraryPage({ params, searchParams }: PageProps<"/library/[slug]">) {
   return (
@@ -36,7 +43,23 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   const dates = await availability.bookableDates(now.date);
   const query = await searchParams;
   const filters = parseFilters(query, now, dates);
-  const { library, rooms: listed, fetchedAt, stale } = (await availability.listRooms(slug, filters)) ?? notFound();
+  // Fails only when LibCal's locations or the library feed can't be had at all; the error is logged and the page says
+  // so, and AutoRefresh tries again.
+  const found = await availability.listRooms(slug, filters).catch((error) => {
+    console.error(error);
+    return undefined;
+  });
+  if (found === undefined) {
+    return (
+      <>
+        <Link href={`/${filters.search}`} className="text-sm text-muted hover:text-accent">
+          ← All libraries
+        </Link>
+        <p className="mt-4 text-muted">Library information is unavailable right now.</p>
+      </>
+    );
+  }
+  const { library, rooms: listed, fetchedAt, stale } = found ?? notFound();
   // Today, only the rest of the day: a slot that has begun can't be booked.
   const rooms = listed.map((room) =>
     filters.date === now.date ? { ...room, slots: room.slots.filter((slot) => slot.start >= nextSlot(now.from)) } : room,

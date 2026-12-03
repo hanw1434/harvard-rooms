@@ -12,13 +12,11 @@ export function slotOf(time: string): string {
 }
 
 /**
- * A time rounded up to the start of a 15-minute slot: "19:50" → "20:00", "14:30" stays.
- * shortcut: after 11:45 PM it stays put, as the day has no later slot; roll over to tomorrow if a library opens past
- * midnight.
+ * A time rounded up to the start of a 15-minute slot: "19:50" → "20:00", "14:30" stays. After 11:45 PM it is "24:00",
+ * the day's end, as the day has no later slot.
  */
 export function nextSlot(time: string): string {
-  const minutes = Math.ceil(toMinutes(time) / 15) * 15;
-  return minutes < 24 * 60 ? toTime(minutes) : time;
+  return toTime(Math.ceil(toMinutes(time) / 15) * 15);
 }
 
 /** "09:00" → "9 AM", "17:45" → "5:45 PM", "24:00" → "midnight". */

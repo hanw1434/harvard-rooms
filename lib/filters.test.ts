@@ -21,7 +21,7 @@ describe("filters from the page address", () => {
     expect(at("14:31")).toBe("14:45");
     expect(at("14:30")).toBe("14:30");
     expect(at("00:00")).toBe("00:00");
-    expect(at("23:50")).toBe("23:50"); // the day has no later slot
+    expect(at("23:50")).toBe("24:00"); // the day's end: its last slot has begun, so nothing is free now
   });
 
   it("use the values given, and carry only those", () => {

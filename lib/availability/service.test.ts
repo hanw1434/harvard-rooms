@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toMinutes, toTime } from "../time";
+import { nextSlot, toMinutes, toTime } from "../time";
 import { createAvailabilityService, newYorkNow, type Hours, type Source, type SourceRoom } from "./service";
 
 const NINE_TO_TEN: Hours = { open: "09:00", close: "22:00" };
@@ -114,6 +114,20 @@ describe("list libraries: hours", () => {
     const { libraries } = await listAt(source, "2026-11-13T18:00:00-05:00");
 
     expect(libraries[0]).toMatchObject({ open: false, hours: "Closed · opens tomorrow 10:30 AM", freeNow: 0 });
+  });
+
+  it("says a library closing at midnight has closed once its last slot has begun", async () => {
+    const lateRoom = { ...room(4), slots: times("08:00", "24:00").map((start) => ({ start, free: true })) };
+    const source = stubSource([{ slug: "lamont", hours: { "2026-11-13": { open: "08:00", close: "24:00" } }, rooms: [lateRoom] }]);
+
+    // At 11:50 PM the 11:45 slot has begun, so the from-time is the day's end.
+    const { libraries } = await createAvailabilityService(source).listLibraries({
+      date: "2026-11-13",
+      from: nextSlot("23:50"),
+      size: 1,
+    });
+
+    expect(libraries[0]).toMatchObject({ open: false, hours: "Closed · opens tomorrow 9 AM", freeNow: 0 });
   });
 
   it("names the weekday when a library next opens after tomorrow", async () => {
