@@ -135,21 +135,21 @@ describe("LibCal rooms", () => {
         name: "Study Room A - Tozzer",
         capacity: 6, // the feed says 4 seats, but LibCal's capacity is what a booking allows
         type: "Study Rooms",
-        bookingUrl: "https://libcal.library.harvard.edu/space/153722?date=2026-11-16",
+        bookingUrl: "https://libcal.library.harvard.edu/r/accessible/availability?lid=17347&zone=0&gid=0&capacity=0&space=153722&date=2026-11-16",
       },
       {
         id: "153723",
         name: "Study Room B - Tozzer",
         capacity: 6,
         type: "Study Rooms",
-        bookingUrl: "https://libcal.library.harvard.edu/space/153723?date=2026-11-16",
+        bookingUrl: "https://libcal.library.harvard.edu/r/accessible/availability?lid=17347&zone=0&gid=0&capacity=0&space=153723&date=2026-11-16",
       },
       {
         id: "166340",
         name: "Tozzer Library Seminar Room",
         capacity: 8,
         type: "Tozzer Library Seminar Room",
-        bookingUrl: "https://libcal.library.harvard.edu/space/166340?date=2026-11-16",
+        bookingUrl: "https://libcal.library.harvard.edu/r/accessible/availability?lid=17347&zone=0&gid=0&capacity=0&space=166340&date=2026-11-16",
       },
     ]);
   });

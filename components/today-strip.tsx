@@ -1,5 +1,5 @@
 import type { Slot } from "@/lib/availability";
-import { formatTime, slotRuns, toMinutes } from "@/lib/time";
+import { formatTime, slotRuns, toMinutes, toTime } from "@/lib/time";
 
 // Booked time is hatched as well as grey, so it doesn't rely on colour alone.
 const FREE = "bg-accent";
@@ -25,14 +25,29 @@ export function freeTimeLabel(slots: Slot[]): string {
   return free.length ? `Free ${free.join(", ")}` : "Fully booked";
 }
 
-/** A room's day from opening to closing: free time solid, booked time hatched. */
+/**
+ * Midnight, 6 AM, noon and 6 PM between a day's start and end, each at its place along it (0 to 1). One within a fifth
+ * of either end isn't labelled, as its label would run into the end's.
+ */
+export function markers(start: string, end: string) {
+  const [from, to] = [toMinutes(start), toMinutes(end)];
+  const result = [];
+  for (let minutes = (Math.floor(from / 360) + 1) * 360; minutes < to; minutes += 360) {
+    const at = (minutes - from) / (to - from);
+    result.push({ time: toTime(minutes), at, labelled: at >= 0.2 && at <= 0.8 });
+  }
+  return result;
+}
+
+/** A room's day from opening to closing: free time solid, booked time hatched, a marker every 6 hours. */
 export function TodayStrip({ slots }: { slots: Slot[] }) {
   if (!slots.length) return <p className="text-sm text-muted">Closed all day</p>;
   const runs = slotRuns(slots);
+  const marks = markers(runs[0].start, runs[runs.length - 1].end);
   // shortcut: runs sit end to end, so a gap in a source's slots would be squeezed out; place runs by time if a source has gaps.
   return (
     <div>
-      <div role="img" aria-label={freeTimeLabel(slots)} className="flex h-3 overflow-hidden rounded-sm border border-border">
+      <div role="img" aria-label={freeTimeLabel(slots)} className="relative flex h-3 overflow-hidden rounded-sm border border-border">
         {runs.map((run) => (
           <span
             key={run.start}
@@ -40,9 +55,19 @@ export function TodayStrip({ slots }: { slots: Slot[] }) {
             className={`basis-0 ${run.free ? FREE : BOOKED}`}
           />
         ))}
+        {marks.map((mark) => (
+          <span key={mark.time} style={{ left: `${mark.at * 100}%` }} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground" />
+        ))}
       </div>
-      <p aria-hidden="true" className="mt-1 flex justify-between text-xs text-muted">
+      <p aria-hidden="true" className="relative mt-1 flex justify-between text-xs text-muted">
         <span>{formatTime(runs[0].start)}</span>
+        {marks
+          .filter((mark) => mark.labelled)
+          .map((mark) => (
+            <span key={mark.time} style={{ left: `${mark.at * 100}%` }} className="absolute -translate-x-1/2">
+              {formatTime(mark.time)}
+            </span>
+          ))}
         <span>{formatTime(runs[runs.length - 1].end)}</span>
       </p>
     </div>

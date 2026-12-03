@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { addDays } from "../lib/time";
 
 // Keep browser tests off OpenStreetMap's tile servers; the map works without its tiles.
 test.beforeEach(({ page }) => page.route("https://tile.openstreetmap.org/**", (route) => route.abort()));
@@ -81,6 +82,27 @@ test("with no time chosen, each library shows the earliest a room is free, and F
   await lamont.click();
   await expect(filters(page).getByLabel("From")).toHaveValue("");
   await expect(roomBlocks(page).first()).toContainText(`Free at ${day} `);
+});
+
+test("the arrows by the date go a day back or ahead, within the dates that can be chosen", async ({ page }) => {
+  await page.goto("/library/lamont?size=2");
+  const date = filters(page).getByLabel("Date");
+  const [first, last] = [await date.getAttribute("min"), await date.getAttribute("max")];
+  const previous = filters(page).getByRole("button", { name: "Previous day" });
+  const next = filters(page).getByRole("button", { name: "Next day" });
+  await expect(previous).toBeDisabled();
+
+  await next.click();
+  await next.click(); // a quick second click goes a day further, not to the same day again
+  await expect(page).toHaveURL(`/library/lamont?size=2&date=${addDays(first!, 2)}`);
+  await expect(date).toHaveValue(addDays(first!, 2));
+
+  await previous.click();
+  await expect(page).toHaveURL(`/library/lamont?size=2&date=${addDays(first!, 1)}`);
+
+  await page.goto(`/?date=${last}`);
+  await expect(filters(page).getByRole("button", { name: "Next day" })).toBeDisabled();
+  await expect(filters(page).getByRole("button", { name: "Previous day" })).toBeEnabled();
 });
 
 test("changing a filter keeps the page's other parameters", async ({ page }) => {
