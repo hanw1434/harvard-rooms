@@ -47,10 +47,11 @@ describe("free time ranges, as the room panel lists them", () => {
 
 describe("today strip: a marker every 6 hours", () => {
   it("marks midnight, 6 AM, noon and 6 PM inside the day, at their place along it", () => {
+    // 6 PM is a quarter of the strip from its end, too close to the wider "midnight" to label.
     expect(markers("00:00", "24:00")).toEqual([
       { time: "06:00", at: 0.25, labelled: true },
       { time: "12:00", at: 0.5, labelled: true },
-      { time: "18:00", at: 0.75, labelled: true },
+      { time: "18:00", at: 0.75, labelled: false },
     ]);
   });
 
@@ -62,6 +63,11 @@ describe("today strip: a marker every 6 hours", () => {
     ]);
     // 11 AM–10 PM: noon is an hour in, too close to "11 AM" to label.
     expect(markers("11:00", "22:00")).toMatchObject([
+      { time: "12:00", labelled: false },
+      { time: "18:00", labelled: true },
+    ]);
+    // The rest of a day from 9:15 AM: noon is too close to the wider "9:15 AM"; 6 PM is clear of "midnight".
+    expect(markers("09:15", "24:00")).toMatchObject([
       { time: "12:00", labelled: false },
       { time: "18:00", labelled: true },
     ]);

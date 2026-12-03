@@ -163,7 +163,7 @@ function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; 
                 ))}
               </ul>
             ) : (
-              <p className="mt-1 text-muted">{room.slots.length ? "Fully booked" : "Closed all day"}</p>
+              <p className="mt-1 text-muted">{room.slots.length ? "Fully booked" : "Closed"}</p>
             )}
           </section>
         )}
