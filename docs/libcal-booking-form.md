@@ -4,6 +4,9 @@ Reference for an AI agent that books a study room on Harvard Library's LibCal si
 (`https://libcal.library.harvard.edu`). Everything here was read from the live site on 2026-12-10,
 without logging in. LibCal can change, so check the page if a field looks different.
 
+The booking agent's instructions (`agentInstructions` in `lib/agent.ts`, set up at `/agent`) follow this
+document, and the setup form asks for Cabot's extra fields (`AFFILIATION`): change them with it.
+
 ## The flow
 
 1. Open the room's accessible availability page:

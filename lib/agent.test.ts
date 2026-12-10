@@ -1,66 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { agentInstructions, type AgentBooking } from "./agent";
+import { agentInstructions, type AgentProfile } from "./agent";
 
-const DETAILS = { firstName: "Ada", lastName: "Lovelace", email: "ada@college.harvard.edu" };
-const BOOKING_URL =
-  "https://libcal.library.harvard.edu/r/accessible/availability?lid=17347&zone=0&gid=0&capacity=0&space=16846&date=2026-12-10";
+const SITE = "https://harvard-rooms.vercel.app";
+const ME: AgentProfile = {
+  firstName: "Ada",
+  lastName: "Lovelace",
+  email: "ada@college.harvard.edu",
+  affiliation: {},
+  libraries: ["Lamont Library", "Cabot Science Library"],
+};
+const CABOT = {
+  Status: "Undergraduate Student",
+  "Concentration/Program": "Mathematics",
+  "Year of Graduation": "2028",
+  "School/Affiliation": "Faculty of Arts and Sciences",
+};
 
-describe("instructions for an agent to book a room", () => {
-  const forRoom: AgentBooking = {
-    ...DETAILS,
-    date: "2026-12-10",
-    start: "14:00",
-    end: "16:00",
-    size: 2,
-    room: { name: "L202", library: "Cabot Science Library", bookingUrl: BOOKING_URL },
-  };
-
-  it("say what to book and the details for LibCal's form", () => {
-    const text = agentInstructions(forRoom);
-
-    expect(text).toContain("- Room: L202, Cabot Science Library");
-    expect(text).toContain("- Date: Thursday, December 10, 2026");
-    expect(text).toContain("- Time: 2 PM to 4 PM, Boston time");
-    expect(text).toContain("- Group: 2 people");
-    expect(text).toContain("- First name: Ada\n- Last name: Lovelace\n- Email: ada@college.harvard.edu");
+describe("system instructions for a booking agent", () => {
+  it("hold my details and favourites, and point the agent at the feed", () => {
+    const text = agentInstructions(ME, SITE);
+    expect(text).toContain("- First Name: Ada\n- Last Name: Lovelace\n- Email: ada@college.harvard.edu\n");
+    expect(text).toContain("- Favourite libraries: Lamont Library; Cabot Science Library. Look there first");
+    expect(text).toContain(`Fetch ${SITE}/api/rooms.`);
   });
 
-  it("add the extra answers a library's form asks for after the email, in the form's order", () => {
-    const affiliation = {
-      Status: "Undergraduate Student",
-      "Concentration/Program": "Physics",
-      "Year of Graduation": "2030",
-      "School/Affiliation": "Faculty of Arts and Sciences",
-    };
-    const text = agentInstructions({ ...forRoom, affiliation });
+  it("book only after I say yes, and never sign in", () => {
+    const text = agentInstructions(ME, SITE);
+    expect(text).toContain("Book only after I say yes to a room, date and time");
+    expect(text).toContain("Never sign in, or type a password or a code");
+    expect(text).toContain("Never put them in a web address or send them anywhere else.");
+  });
 
-    expect(text).toContain(
-      "- Email: ada@college.harvard.edu\n- Status: Undergraduate Student\n- Concentration/Program: Physics\n" +
-        "- Year of Graduation: 2030\n- School/Affiliation: Faculty of Arts and Sciences\n",
+  it("give Cabot's extra answers in its form's order, or say to ask for them", () => {
+    const given = agentInstructions({ ...ME, affiliation: CABOT }, SITE);
+    expect(given).toContain(
+      "- Status: Undergraduate Student\n- Concentration/Program: Mathematics\n- Year of Graduation: 2028\n" +
+        "- School/Affiliation: Faculty of Arts and Sciences\n",
     );
-    expect(text).toContain("choosing dropdown options exactly as written");
+    expect(given).not.toContain("ask me for them");
+
+    const missing = agentInstructions(ME, SITE);
+    expect(missing).not.toContain("- Status:");
+    expect(missing).toContain("Cabot Science Library's form also asks for a status and a school: ask me for them.");
   });
 
-  it("open the room's LibCal page and tick its 15-minute times, up to the last one before the end", () => {
-    const text = agentInstructions(forRoom);
-
-    expect(text).toContain(`1. Open the room's page on LibCal: ${BOOKING_URL}`);
-    expect(text).toContain('tick every 15-minute time from 2 PM through 3:45 PM, then press "Submit Times"');
+  it("leave out favourites when none are chosen", () => {
+    expect(agentInstructions({ ...ME, libraries: [] }, SITE)).not.toContain("Favourite libraries");
   });
 
-  it("leave signing in and the final OK to the person", () => {
-    const text = agentInstructions(forRoom);
-
-    expect(text).toMatch(/sign in \(HarvardKey\), stop and let me sign in myself\. Never type a password/);
-    expect(text).toMatch(/Before pressing the button that submits the booking, .* wait for my OK/);
-  });
-
-  it("with no room chosen, send the agent to the library's rooms on Study Rooms to pick one", () => {
-    const url = "https://harvard-rooms.vercel.app/library/lamont?date=2026-12-10&from=14%3A00&size=8";
-    const text = agentInstructions({ ...forRoom, room: undefined, size: 8, library: { name: "Lamont Library", url } });
-
-    expect(text).toContain("- Library: Lamont Library (you pick the room)");
-    expect(text).toContain(`1. Open Lamont Library's rooms on Study Rooms: ${url}`);
-    expect(text).toContain("- Group: 8 or more people");
+  it("fit a custom GPT's 8,000-character limit, with every detail given", () => {
+    const libraries = Array.from({ length: 13 }, (_, i) => `Harvard Library Number ${i}`);
+    expect(agentInstructions({ ...ME, affiliation: CABOT, libraries }, SITE).length).toBeLessThan(8000);
   });
 });

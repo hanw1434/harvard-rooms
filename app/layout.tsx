@@ -34,8 +34,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
                 className="rounded-sm px-2 py-1 text-right text-sm leading-tight text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 {/* Two lines on phones, so the site's name keeps one. */}
-                Book with <br className="sm:hidden" />
-                an agent
+                Booking <br className="sm:hidden" />
+                agent
               </Link>
               <ThemeToggle />
             </div>

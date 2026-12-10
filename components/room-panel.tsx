@@ -4,8 +4,6 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import type { Room } from "@/lib/availability";
-import { slotRuns, toMinutes, toTime } from "@/lib/time";
-import { AgentForm } from "./agent-form";
 import { availabilityLabel } from "./availability-label";
 import { withRoom } from "./room-url";
 import { freeRanges } from "./today-strip";
@@ -37,23 +35,8 @@ export function RoomLink({ id, children }: { id: string; children: React.ReactNo
   );
 }
 
-/**
- * The room named by the URL's `room` param, in a modal side panel (a full-screen sheet on phones). `library` is the
- * library's name and `size` the group's, for booking with an agent.
- */
-export function RoomPanel({
-  rooms,
-  date,
-  when,
-  library,
-  size,
-}: {
-  rooms: Room[];
-  date: string;
-  when: string;
-  library: string;
-  size: number;
-}) {
+/** The room named by the URL's `room` param, in a modal side panel (a full-screen sheet on phones). */
+export function RoomPanel({ rooms, date, when }: { rooms: Room[]; date: string; when: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const opened = useRef<string>(null); // whose link gets focus back on close
   const openedFromPage = useRef(false); // RoomLink's history marker, read on opening: a refresh (#13) drops it
@@ -92,35 +75,14 @@ export function RoomPanel({
       onClick={(event) => pressedBackdrop.current && event.target === event.currentTarget && event.currentTarget.close()}
       className="ml-auto h-dvh max-h-none w-full max-w-none border-border bg-background text-foreground backdrop:bg-black/40 sm:w-[420px] sm:border-l"
     >
-      {room && (
-        <RoomDetails room={room} date={date} when={when} library={library} size={size} onClose={() => dialog.current?.close()} />
-      )}
+      {room && <RoomDetails room={room} date={date} when={when} onClose={() => dialog.current?.close()} />}
     </dialog>
   );
 }
 
-function RoomDetails({
-  room,
-  date,
-  when,
-  library,
-  size,
-  onClose,
-}: {
-  room: Room;
-  date: string;
-  when: string;
-  library: string;
-  size: number;
-  onClose: () => void;
-}) {
+function RoomDetails({ room, date, when, onClose }: { room: Room; date: string; when: string; onClose: () => void }) {
   const seats = `${room.capacity} ${room.capacity === 1 ? "seat" : "seats"}`;
   const ranges = freeRanges(room.slots);
-  // For an agent: the room's next free time that day (else its first), for up to an hour of that free run.
-  const free = slotRuns(room.slots).filter((run) => run.free);
-  const start = room.nextAvailable?.date === date ? room.nextAvailable.time : free[0]?.start;
-  const run = start ? free.find((r) => r.start <= start && start < r.end) : undefined;
-  const end = run && start ? toTime(Math.min(toMinutes(start) + 60, toMinutes(run.end))) : undefined;
 
   return (
     <div className="flex h-full flex-col">
@@ -204,22 +166,6 @@ function RoomDetails({
               <p className="mt-1 text-muted">{room.slots.length ? "Fully booked" : "Closed"}</p>
             )}
           </section>
-        )}
-        {!room.access && room.bookingUrl && run && (
-          <details>
-            <summary className="w-fit cursor-pointer rounded-sm font-semibold hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
-              Book with an agent
-            </summary>
-            <div className="mt-3">
-              <AgentForm
-                room={{ name: room.name, library, bookingUrl: room.bookingUrl }}
-                date={date}
-                size={size}
-                start={start}
-                end={end}
-              />
-            </div>
-          </details>
         )}
       </div>
       {room.bookingUrl && (

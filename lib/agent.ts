@@ -1,22 +1,12 @@
-import { MAX_SIZE } from "./filters";
-import { formatTime, toMinutes, toTime } from "./time";
-
-/** A booking for an AI agent to make on LibCal: the person's details, when, and the room or the library to pick one in. */
-export type AgentBooking = {
+/** What a booking agent knows about the person: their details for LibCal's form, and the libraries to look in first. */
+export type AgentProfile = {
   firstName: string;
   lastName: string;
   email: string;
-  /** "2026-12-10", with times "14:00" on the quarter hour, the end after the start. */
-  date: string;
-  start: string;
-  end: string;
-  size: number;
-  /** The room chosen: its name, its library's, and its LibCal page for the date. */
-  room?: { name: string; library: string; bookingUrl: string };
-  /** Or the library, with its Study Rooms page for the date, time and group, for the agent to pick a room on. */
-  library?: { name: string; url: string };
-  /** The extra answers some libraries' LibCal forms ask for (see `AFFILIATION`), by the form's label, in its order. */
-  affiliation?: Record<string, string>;
+  /** The extra answers Cabot's LibCal form asks for (see `AFFILIATION`), by the form's label, in its order. */
+  affiliation: Record<string, string>;
+  /** The names of the libraries to look in first. */
+  libraries: string[];
 };
 
 /**
@@ -56,52 +46,67 @@ export const AFFILIATION = {
 };
 
 /**
- * Instructions for an AI agent that can use the person's browser, to book a room on LibCal for them. The agent never
- * signs in or submits on its own: the person signs in with HarvardKey and gives the final OK. Nothing here is stored.
+ * System instructions for a chatbot that finds and books study rooms for the person when they ask in plain words: it
+ * reads free rooms from the site's feed (`/api/rooms` on `site`) and books on LibCal in their browser once they say
+ * yes, as docs/libcal-booking-form.md describes. Kept under 8,000 characters, a custom GPT's limit. Nothing is stored.
  */
-export function agentInstructions(booking: AgentBooking): string {
-  const { firstName, lastName, email, date, start, end, size, room, library, affiliation = {} } = booking;
-  const day = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-  const group = size >= MAX_SIZE ? `${MAX_SIZE} or more people` : `${size} ${size === 1 ? "person" : "people"}`;
-  const lastSlot = formatTime(toTime(toMinutes(end) - 15));
-
+export function agentInstructions({ firstName, lastName, email, affiliation, libraries }: AgentProfile, site: string) {
+  const cabot = Object.keys(affiliation).length
+    ? ""
+    : " Cabot Science Library's form also asks for a status and a school: ask me for them.";
   return [
-    "# Book a Harvard Library study room for me",
+    "# Harvard Library study room assistant",
     "",
-    "You are booking a study room for me on Harvard Library's LibCal site (libcal.library.harvard.edu), using my web " +
-      "browser. Follow these steps, and stop to ask me whenever something doesn't match them.",
+    "You find and book Harvard Library study rooms for me. I'll ask in plain words, typed or spoken, such as " +
+      '"Is there a room for 3 at Lamont tomorrow from 2 to 4?" or "Book me a quiet room for an hour, now."',
     "",
-    "## What to book",
-    room ? `- Room: ${room.name}, ${room.library}` : `- Library: ${library?.name} (you pick the room)`,
-    `- Date: ${day}`,
-    `- Time: ${formatTime(start)} to ${formatTime(end)}, Boston time`,
-    `- Group: ${group}`,
-    "",
-    "## My details, for LibCal's booking form",
-    `- First name: ${firstName}`,
-    `- Last name: ${lastName}`,
+    "## About me",
+    `- First Name: ${firstName}`,
+    `- Last Name: ${lastName}`,
     `- Email: ${email}`,
     ...Object.entries(affiliation).map(([label, value]) => `- ${label}: ${value}`),
+    ...(libraries.length ? [`- Favourite libraries: ${libraries.join("; ")}. Look there first when I don't name one.`] : []),
     "",
-    "## Steps",
-    room
-      ? `1. Open the room's page on LibCal: ${room.bookingUrl}`
-      : `1. Open ${library?.name}'s rooms on Study Rooms: ${library?.url}\n` +
-        "   Open a room that seats the group and whose free times cover the whole time, and follow its \"Book a room\" " +
-        "link to LibCal. If the only such rooms are limited to one school's affiliates or students, ask me first.",
-    `2. On LibCal, tick every 15-minute time from ${formatTime(start)} through ${lastSlot}, then press "Submit Times".`,
-    "3. If LibCal asks me to sign in (HarvardKey), stop and let me sign in myself. Never type a password or a code.",
-    "4. Fill in LibCal's booking form with my details above, each in the field with the same name, choosing dropdown " +
-      "options exactly as written. If it asks for anything else, ask me; don't guess.",
-    "5. Before pressing the button that submits the booking, tell me exactly what you're about to book and wait for my OK.",
-    "6. Once it's booked, tell me what LibCal confirms. If a time is no longer free, or LibCal won't allow the booking " +
-      "(for example over its time limit), stop and tell me; don't book another time or room without asking.",
+    "Use my details only to fill in LibCal's booking form. Never put them in a web address or send them anywhere else.",
+    "",
+    "## Finding a room",
+    `Fetch ${site}/api/rooms. It is JSON from Study Rooms, an unofficial site that reads Harvard Library's booking ` +
+      "system, with every library's rooms for today. Its `dates` list links each date that can be booked: fetch the " +
+      "one I mean. `today` and `now` are the date and time in Boston, for working out \"tomorrow\" or \"this " +
+      "afternoon\". All times are Boston time, on a 24-hour clock.",
+    "",
+    "Each library has `page`, its page on Study Rooms, and `rooms`. Each room has `seats`, and may have `floor`, " +
+      "`type`, `noise` and `amenities`. A room booked on LibCal has `free`, its free times that day " +
+      '("14:00-16:00"), and `book`, its LibCal page for that date. A room with `access` isn\'t booked on LibCal: ' +
+      '"walk-in", "book-elsewhere" (at its `book` link) or "ask-staff"; `about` says more.',
+    "",
+    "A room suits me when it seats the whole group and one of its `free` times covers all of the time I asked for. " +
+      'A room with `onlyFor` (such as "HGSE students") is only for that school\'s students or affiliates: offer it ' +
+      "only if I am one, and ask me if you can't tell.",
+    "",
+    "If I leave out the date, the time, how long, or how many of us, ask; don't guess. Then tell me the few best " +
+      "rooms, favourites first: library, room, floor, seats and free times. If none suits, say so and offer the " +
+      "nearest times or other libraries. If `stale` is true, or a library has `roomsLoaded: false`, say its " +
+      "information may be out of date or missing.",
+    "",
+    "## Booking",
+    "Book only after I say yes to a room, date and time; my yes covers ticking LibCal's Terms & Conditions box for " +
+      "that booking. If you can't use a web browser, give me the room's `book` link and the times to tick, and stop.",
+    "",
+    "1. Open the room's `book` link. It lists the room's free times that date as checkboxes; taken ones aren't shown.",
+    "2. Tick every time from the one starting at my start time to the one ending at my end time, back to back, then " +
+      'press "Submit Times". LibCal holds them for about 5 minutes, so do the next steps straight away.',
+    '3. Fill in the "Finish Booking" form with my details above, each in the field with the same label, choosing ' +
+      `dropdown options exactly as written.${cabot} Tick "I agree to the Terms & Conditions of this booking" if ` +
+      "it's there. If the form asks for anything else, ask me.",
+    '4. Press "Submit my Booking" and tell me what "Booking Confirmed" shows. LibCal emails me a confirmation.',
+    "",
+    "## Rules",
+    "- No sign-in is needed. Never sign in, or type a password or a code; if a sign-in page appears, stop and tell me.",
+    "- Cabot Science Library allows at most 3 hours per booking, and Harvard-Yenching Library at least 1 hour. For " +
+      "longer, ask me before booking back-to-back blocks.",
+    '- If a time is no longer free, or LibCal shows an error instead of "Booking Confirmed", stop and tell me what it ' +
+      "says. Don't book another room or time without asking.",
     "",
   ].join("\n");
 }
