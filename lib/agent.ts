@@ -15,6 +15,44 @@ export type AgentBooking = {
   room?: { name: string; library: string; bookingUrl: string };
   /** Or the library, with its Study Rooms page for the date, time and group, for the agent to pick a room on. */
   library?: { name: string; url: string };
+  /** The extra answers some libraries' LibCal forms ask for (see `AFFILIATION`), by the form's label, in its order. */
+  affiliation?: Record<string, string>;
+};
+
+/**
+ * The extra questions Cabot's LibCal booking form asks, in its words (docs/libcal-booking-form.md): a status, which
+ * may add two more text boxes, and a school. The other LibCal libraries ask only for a name and email.
+ */
+export const AFFILIATION = {
+  libraries: ["Cabot Science Library"],
+  statuses: {
+    Staff: ["Department", "Position/Title"],
+    Faculty: ["Department", "Position/Title"],
+    "Graduate Student": ["Concentration/Program", "Year of Graduation"],
+    "Undergraduate Student": ["Concentration/Program", "Year of Graduation"],
+    Alumni: ["Concentration/Program", "Year of Graduation"],
+    Other: [],
+  } as Record<string, string[]>,
+  schools: [
+    "Faculty of Arts and Sciences",
+    "Division of Continuing Education",
+    "Graduate School of Arts and Sciences",
+    "Graduate School of Design",
+    "Harvard Business School",
+    "Harvard Divinity School",
+    "Harvard Graduate School of Education",
+    "Harvard Kennedy School",
+    "Harvard Law School",
+    "Harvard Library",
+    "Harvard Medical School",
+    "Harvard School of Dental Medicine",
+    "Harvard T.H. Chan School of Public Health",
+    "HUIT",
+    "John A Paulson School of Engineering and Applied Sciences",
+    "Radcliffe Institute",
+    "Central Administration",
+    "Other",
+  ],
 };
 
 /**
@@ -22,7 +60,7 @@ export type AgentBooking = {
  * signs in or submits on its own: the person signs in with HarvardKey and gives the final OK. Nothing here is stored.
  */
 export function agentInstructions(booking: AgentBooking): string {
-  const { firstName, lastName, email, date, start, end, size, room, library } = booking;
+  const { firstName, lastName, email, date, start, end, size, room, library, affiliation = {} } = booking;
   const day = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", {
     weekday: "long",
     month: "long",
@@ -49,6 +87,7 @@ export function agentInstructions(booking: AgentBooking): string {
     `- First name: ${firstName}`,
     `- Last name: ${lastName}`,
     `- Email: ${email}`,
+    ...Object.entries(affiliation).map(([label, value]) => `- ${label}: ${value}`),
     "",
     "## Steps",
     room
@@ -58,7 +97,8 @@ export function agentInstructions(booking: AgentBooking): string {
         "link to LibCal. If the only such rooms are limited to one school's affiliates or students, ask me first.",
     `2. On LibCal, tick every 15-minute time from ${formatTime(start)} through ${lastSlot}, then press "Submit Times".`,
     "3. If LibCal asks me to sign in (HarvardKey), stop and let me sign in myself. Never type a password or a code.",
-    "4. Fill in LibCal's booking form with my details above. If it asks for anything else, ask me; don't guess.",
+    "4. Fill in LibCal's booking form with my details above, each in the field with the same name, choosing dropdown " +
+      "options exactly as written. If it asks for anything else, ask me; don't guess.",
     "5. Before pressing the button that submits the booking, tell me exactly what you're about to book and wait for my OK.",
     "6. Once it's booked, tell me what LibCal confirms. If a time is no longer free, or LibCal won't allow the booking " +
       "(for example over its time limit), stop and tell me; don't book another time or room without asking.",

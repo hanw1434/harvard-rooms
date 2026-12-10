@@ -82,6 +82,36 @@ test("the form says what's missing, and won't take an end before the start", asy
   );
 });
 
+test("for Cabot, the form also asks what Cabot's LibCal form does: a status, its two follow-ups, and a school", async ({
+  page,
+}) => {
+  await page.goto("/agent");
+  const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Copy instructions" }) });
+  await form.getByLabel("Library").selectOption({ label: "Lamont Library" });
+  await expect(form.getByLabel("Status")).toHaveCount(0); // Lamont's form asks only for a name and email
+
+  await form.getByLabel("Library").selectOption({ label: "Cabot Science Library" });
+  await form.getByLabel("From").fill("14:00");
+  await form.getByLabel("To", { exact: true }).fill("15:00");
+  await fillDetails(form);
+  await form.getByLabel("Status").selectOption("Staff");
+  await expect(form.getByLabel("Department")).toBeVisible();
+  await form.getByLabel("Status").selectOption("Undergraduate Student");
+  await expect(form.getByLabel("Department")).toHaveCount(0);
+  await form.getByLabel("Concentration/Program").fill("Physics");
+  await form.getByLabel("Year of Graduation").fill("2030");
+
+  await form.getByRole("button", { name: "Copy instructions" }).click();
+  await expect(form.getByLabel("School/Affiliation")).toBeFocused(); // still missing
+  await form.getByLabel("School/Affiliation").selectOption("Faculty of Arts and Sciences");
+  await form.getByRole("button", { name: "Copy instructions" }).click();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toContain(
+    "- Status: Undergraduate Student\n- Concentration/Program: Physics\n- Year of Graduation: 2030\n" +
+      "- School/Affiliation: Faculty of Arts and Sciences",
+  );
+});
+
 test("the agent page, from the header, sends the agent to a library's free rooms on LibCal libraries only", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Book with an agent" }).click();

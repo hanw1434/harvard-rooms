@@ -25,6 +25,22 @@ describe("instructions for an agent to book a room", () => {
     expect(text).toContain("- First name: Ada\n- Last name: Lovelace\n- Email: ada@college.harvard.edu");
   });
 
+  it("add the extra answers a library's form asks for after the email, in the form's order", () => {
+    const affiliation = {
+      Status: "Undergraduate Student",
+      "Concentration/Program": "Physics",
+      "Year of Graduation": "2030",
+      "School/Affiliation": "Faculty of Arts and Sciences",
+    };
+    const text = agentInstructions({ ...forRoom, affiliation });
+
+    expect(text).toContain(
+      "- Email: ada@college.harvard.edu\n- Status: Undergraduate Student\n- Concentration/Program: Physics\n" +
+        "- Year of Graduation: 2030\n- School/Affiliation: Faculty of Arts and Sciences\n",
+    );
+    expect(text).toContain("choosing dropdown options exactly as written");
+  });
+
   it("open the room's LibCal page and tick its 15-minute times, up to the last one before the end", () => {
     const text = agentInstructions(forRoom);
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { agentInstructions, type AgentBooking } from "@/lib/agent";
+import { AFFILIATION, agentInstructions, type AgentBooking } from "@/lib/agent";
 import { MAX_SIZE } from "@/lib/filters";
 import { FIELD, LABEL } from "./query-form";
 
@@ -31,6 +31,11 @@ export function AgentForm({
   size?: number;
 }) {
   const [status, setStatus] = useState("");
+  const [librarySlug, setLibrarySlug] = useState(libraries?.[0]?.slug);
+  const [standing, setStanding] = useState("");
+  const libraryName = room?.library ?? libraries?.find(({ slug }) => slug === librarySlug)?.name;
+  const asksAffiliation = AFFILIATION.libraries.includes(libraryName ?? "");
+  const standingFields = AFFILIATION.statuses[standing] ?? [];
 
   /** The instructions from the form, or null when it's incomplete (the browser then says what's missing). */
   function instructions(event: MouseEvent<HTMLButtonElement>): string | null {
@@ -49,6 +54,11 @@ export function AgentForm({
       ...booking,
       room,
       library: library && { name: library.name, url: `${location.origin}/library/${library.slug}?${query}` },
+      affiliation: asksAffiliation
+        ? Object.fromEntries(
+            ["Status", ...standingFields, "School/Affiliation"].map((label) => [label, value(label)]),
+          )
+        : undefined,
     });
   }
 
@@ -89,7 +99,7 @@ export function AgentForm({
         {libraries && (
           <label className={`${LABEL} sm:col-span-2`}>
             <span>Library</span>
-            <select name="library" required className={FIELD}>
+            <select name="library" required value={librarySlug} onChange={(event) => setLibrarySlug(event.target.value)} className={FIELD}>
               {libraries.map(({ slug, name }) => (
                 <option key={slug} value={slug}>
                   {name}
@@ -137,6 +147,35 @@ export function AgentForm({
           <span>Email</span>
           <input type="email" name="email" required autoComplete="email" className={FIELD} />
         </label>
+        {asksAffiliation && (
+          <>
+            <p className="text-sm text-muted sm:col-span-2">{libraryName}&apos;s booking form also asks for these.</p>
+            <label className={LABEL}>
+              <span>Status</span>
+              <select name="Status" required value={standing} onChange={(event) => setStanding(event.target.value)} className={FIELD}>
+                <option value="">Choose…</option>
+                {Object.keys(AFFILIATION.statuses).map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+            {standingFields.map((label) => (
+              <label key={label} className={LABEL}>
+                <span>{label}</span>
+                <input name={label} required className={FIELD} />
+              </label>
+            ))}
+            <label className={`${LABEL} sm:col-span-2`}>
+              <span>School/Affiliation</span>
+              <select name="School/Affiliation" required defaultValue="" className={FIELD}>
+                <option value="">Choose…</option>
+                {AFFILIATION.schools.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={copy} className={BUTTON}>
