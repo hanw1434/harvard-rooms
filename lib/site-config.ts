@@ -16,8 +16,8 @@ export const siteConfig = {
   /** Every request to LibCal, the library feed or GitHub gives up after this many seconds. */
   requestTimeout: 5,
   /**
-   * After a LibCal site fails a refresh (an error status, a refusal, a timeout or a page that can't be read), its
-   * libraries show their last good availability, marked stale, and the site is asked again only after this many
+   * After a LibCal location fails a refresh (an error status, a refusal, a timeout or a page that can't be read), its
+   * library shows its last good availability, marked stale, and the location is asked again only after this many
    * seconds, by one request however many pages are open.
    */
   libcalBackoff: 5 * 60,

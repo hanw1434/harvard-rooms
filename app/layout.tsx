@@ -28,7 +28,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
               <span className="block font-serif text-2xl font-semibold text-accent">{siteConfig.name}</span>
               <span className="block text-sm text-muted">{siteConfig.subtitle}</span>
             </Link>
-            <ThemeToggle />
+            <div className="flex shrink-0 items-center gap-1">
+              <Link
+                href="/agent"
+                className="rounded-sm px-2 py-1 text-right text-sm leading-tight text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                {/* Two lines on phones, so the site's name keeps one. */}
+                Book with <br className="sm:hidden" />
+                an agent
+              </Link>
+              <ThemeToggle />
+            </div>
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-8">{children}</main>
