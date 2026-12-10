@@ -1,6 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { addDays } from "../lib/time";
 
 // Keep browser tests off OpenStreetMap's tile servers; the map works without its tiles.
 test.beforeEach(({ page }) => page.route("https://tile.openstreetmap.org/**", (route) => route.abort()));
@@ -41,15 +40,6 @@ const pages: { name: string; path: string; ready: (page: Page) => Promise<void> 
     name: "agent page",
     path: "/agent",
     ready: (page) => expect(page.getByRole("button", { name: "Copy instructions" })).toBeVisible(),
-  },
-  {
-    name: "room panel's agent form",
-    // Tomorrow, when the room has free time to book (today's may be over).
-    path: `/library/lamont?room=lamont-1&date=${addDays(new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }), 1)}`,
-    ready: async (page) => {
-      await page.getByRole("dialog").getByText("Book with an agent", { exact: true }).click();
-      await expect(page.getByRole("dialog").getByRole("button", { name: "Copy instructions" })).toBeVisible();
-    },
   },
   {
     name: "page for a library that doesn't exist",

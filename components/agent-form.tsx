@@ -1,62 +1,48 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
-import { agentInstructions, type AgentBooking } from "@/lib/agent";
-import { MAX_SIZE } from "@/lib/filters";
+import { AFFILIATION, agentInstructions } from "@/lib/agent";
 import { FIELD, LABEL } from "./query-form";
 
 const BUTTON =
   "rounded-md border border-border px-3 py-2 font-semibold hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
+const FILE = "study-rooms-agent.md";
 
 /**
- * The person's details and booking, turned into instructions for an AI agent to book on LibCal: copied, downloaded or
- * opened in Claude. Nothing is stored: the details live in the form until the page closes. With a `room` it books that
- * room on `date`; else the person picks one of `libraries`, a date in `dates` and a group size, and the agent a room.
+ * The person's details and favourite `libraries`, turned into system instructions for a chatbot that finds and books
+ * rooms for them: copied, downloaded or opened in Claude. Nothing is stored: the details live in the form until the
+ * page closes.
  */
-export function AgentForm({
-  room,
-  libraries,
-  date,
-  dates,
-  start = "",
-  end = "",
-  size = 1,
-}: {
-  room?: AgentBooking["room"];
-  libraries?: { slug: string; name: string }[];
-  date: string;
-  dates?: { first: string; last: string };
-  start?: string;
-  end?: string;
-  size?: number;
-}) {
+export function AgentForm({ libraries }: { libraries: string[] }) {
   const [status, setStatus] = useState("");
+  const [standing, setStanding] = useState("");
+  const standingFields = AFFILIATION.statuses[standing] ?? [];
 
   /** The instructions from the form, or null when it's incomplete (the browser then says what's missing). */
   function instructions(event: MouseEvent<HTMLButtonElement>): string | null {
     const form = event.currentTarget.form!;
-    const value = (name: string) => String(new FormData(form).get(name) ?? "").trim();
-    const endField = form.elements.namedItem("end") as HTMLInputElement;
-    endField.setCustomValidity(value("end") && value("end") <= value("start") ? "Choose an end after the start." : "");
     if (!form.reportValidity()) return null;
-    const booking = { date: value("date") || date, start: value("start"), end: value("end"), size: Number(value("size") || size) };
-    const library = libraries?.find(({ slug }) => slug === value("library"));
-    const query = new URLSearchParams({ date: booking.date, from: booking.start, size: String(booking.size) });
-    return agentInstructions({
-      firstName: value("firstName"),
-      lastName: value("lastName"),
-      email: value("email"),
-      ...booking,
-      room,
-      library: library && { name: library.name, url: `${location.origin}/library/${library.slug}?${query}` },
-    });
+    const data = new FormData(form);
+    const value = (name: string) => String(data.get(name) ?? "").trim();
+    return agentInstructions(
+      {
+        firstName: value("firstName"),
+        lastName: value("lastName"),
+        email: value("email"),
+        affiliation: standing
+          ? Object.fromEntries(["Status", ...standingFields, "School/Affiliation"].map((label) => [label, value(label)]))
+          : {},
+        libraries: data.getAll("library").map(String),
+      },
+      location.origin,
+    );
   }
 
   function copy(event: MouseEvent<HTMLButtonElement>) {
     const text = instructions(event);
     if (!text) return;
     navigator.clipboard.writeText(text).then(
-      () => setStatus("Copied. Paste them into your agent."),
+      () => setStatus("Copied. Paste them into your chatbot."),
       () => setStatus("Couldn't copy them here; download them instead."),
     );
   }
@@ -66,10 +52,10 @@ export function AgentForm({
     if (!text) return;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
-    link.download = "study-room-booking.md";
+    link.download = FILE;
     link.click();
     URL.revokeObjectURL(link.href);
-    setStatus("Downloaded study-room-booking.md.");
+    setStatus(`Downloaded ${FILE}.`);
   }
 
   function openInClaude(event: MouseEvent<HTMLButtonElement>) {
@@ -80,51 +66,8 @@ export function AgentForm({
   }
 
   return (
-    <form noValidate onSubmit={(event) => event.preventDefault()} className="space-y-4">
-      <p className="text-sm text-muted">
-        Hand these to an AI agent that can use your browser, such as Claude in Chrome. It books on LibCal, leaving the
-        HarvardKey sign-in and the final OK to you. Study Rooms doesn&apos;t save or send what you type here.
-      </p>
+    <form noValidate onSubmit={(event) => event.preventDefault()} className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2">
-        {libraries && (
-          <label className={`${LABEL} sm:col-span-2`}>
-            <span>Library</span>
-            <select name="library" required className={FIELD}>
-              {libraries.map(({ slug, name }) => (
-                <option key={slug} value={slug}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {dates && (
-          <label className={LABEL}>
-            <span>Date</span>
-            <input type="date" name="date" required min={dates.first} max={dates.last} defaultValue={date} className={FIELD} />
-          </label>
-        )}
-        {!room && (
-          <label className={LABEL}>
-            <span>Group size</span>
-            <select name="size" defaultValue={size} className={FIELD}>
-              {Array.from({ length: MAX_SIZE }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1 === MAX_SIZE ? `${MAX_SIZE}+` : i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {/* min: quarter hours count from midnight, not from the last time typed. */}
-        <label className={LABEL}>
-          <span>From</span>
-          <input type="time" name="start" required min="00:00" step={15 * 60} defaultValue={start} className={FIELD} />
-        </label>
-        <label className={LABEL}>
-          <span>To</span>
-          <input type="time" name="end" required min="00:00" step={15 * 60} defaultValue={end} className={FIELD} />
-        </label>
         <label className={LABEL}>
           <span>First name</span>
           <input name="firstName" required autoComplete="given-name" className={FIELD} />
@@ -138,6 +81,56 @@ export function AgentForm({
           <input type="email" name="email" required autoComplete="email" className={FIELD} />
         </label>
       </div>
+
+      <fieldset className="grid gap-3 sm:grid-cols-2">
+        <legend className="font-semibold">Status and school</legend>
+        <p className="-mt-1 text-sm text-muted sm:col-span-2">
+          Cabot Science Library&apos;s booking form asks for these, and they tell the agent which rooms only one
+          school&apos;s students may book. Leave them out and it asks when it needs them.
+        </p>
+        <label className={LABEL}>
+          <span>Status</span>
+          <select name="Status" value={standing} onChange={(event) => setStanding(event.target.value)} className={FIELD}>
+            <option value="">None given</option>
+            {Object.keys(AFFILIATION.statuses).map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </label>
+        {standing && (
+          <>
+            {standingFields.map((label) => (
+              <label key={label} className={LABEL}>
+                <span>{label}</span>
+                <input name={label} required className={FIELD} />
+              </label>
+            ))}
+            <label className={`${LABEL} sm:col-span-2`}>
+              <span>School/Affiliation</span>
+              <select name="School/Affiliation" required defaultValue="" className={FIELD}>
+                <option value="">Choose…</option>
+                {AFFILIATION.schools.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+      </fieldset>
+
+      <fieldset>
+        <legend className="font-semibold">Favourite libraries</legend>
+        <p className="mt-1 text-sm text-muted">Where the agent looks first when you don&apos;t name a library.</p>
+        <div className="mt-2 grid gap-x-4 sm:grid-cols-2">
+          {libraries.map((name) => (
+            <label key={name} className="flex items-center gap-2 py-1.5">
+              <input type="checkbox" name="library" value={name} />
+              {name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={copy} className={BUTTON}>
           Copy instructions
