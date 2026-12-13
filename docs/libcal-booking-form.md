@@ -21,7 +21,8 @@ document, and the setup form asks for Cabot's extra fields (`AFFILIATION`): chan
 4. Success shows **Booking Confirmed** with the room, date, time, name and email. LibCal emails
    a confirmation to the address given.
 
-To book more than one block (because of a maximum length), go back to step 1 for each block.
+To book more than one block (because of a maximum length), go back to step 1 for each block,
+one at a time, waiting one minute after each **Booking Confirmed** before starting the next.
 The form asks for everything again every time.
 
 ## Library and room ids

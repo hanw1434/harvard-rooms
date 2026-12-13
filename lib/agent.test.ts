@@ -31,6 +31,12 @@ describe("system instructions for a booking agent", () => {
     expect(text).toContain("Never put them in a web address or send them anywhere else.");
   });
 
+  it("book a long stay as back-to-back blocks, a minute apart", () => {
+    const text = agentInstructions(ME, SITE);
+    expect(text).toContain("for 11:00-17:00 at Cabot: 11:00-14:00, then 14:00-17:00");
+    expect(text).toContain('once a block shows "Booking Confirmed", wait one minute before opening the `book` link again');
+  });
+
   it("give Cabot's extra answers in its form's order, or say to ask for them", () => {
     const given = agentInstructions({ ...ME, affiliation: CABOT }, SITE);
     expect(given).toContain(

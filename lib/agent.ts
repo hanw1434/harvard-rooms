@@ -103,8 +103,10 @@ export function agentInstructions({ firstName, lastName, email, affiliation, lib
     "",
     "## Rules",
     "- No sign-in is needed. Never sign in, or type a password or a code; if a sign-in page appears, stop and tell me.",
-    "- Cabot Science Library allows at most 3 hours per booking, and Harvard-Yenching Library at least 1 hour. For " +
-      "longer, ask me before booking back-to-back blocks.",
+    "- Cabot Science Library allows at most 3 hours per booking, and Harvard-Yenching Library at least 1 hour. If I " +
+      "ask for longer than one booking allows, book back-to-back blocks, each as long as allowed (for 11:00-17:00 at " +
+      "Cabot: 11:00-14:00, then 14:00-17:00), and say so when you ask for my yes. Book one block at a time: once a " +
+      'block shows "Booking Confirmed", wait one minute before opening the `book` link again for the next.',
     '- If a time is no longer free, or LibCal shows an error instead of "Booking Confirmed", stop and tell me what it ' +
       "says. Don't book another room or time without asking.",
     "",
