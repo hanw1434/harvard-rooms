@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Loading, Unavailable } from "@/components/loading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
 import { freeWhen } from "@/components/availability-label";
+import { Icon } from "@/components/icon";
 import { FilterBar } from "@/components/filter-bar";
 import { RoomGrid } from "@/components/room-grid";
 import { RoomPanel } from "@/components/room-panel";
@@ -26,7 +28,7 @@ export default function LibraryPage({ params, searchParams }: PageProps<"/librar
   return (
     <>
       <AutoRefresh />
-      <Suspense fallback={<p className="text-muted">Loading rooms…</p>}>
+      <Suspense fallback={<Loading what="rooms" />}>
         <Library params={params} searchParams={searchParams} />
       </Suspense>
     </>
@@ -52,10 +54,10 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
   if (found === undefined) {
     return (
       <>
-        <Link href={`/${filters.search}`} className="text-sm text-muted hover:text-accent">
+        <Link href={`/${filters.search}`} className="inline-block py-1 text-sm font-semibold text-accent hover:underline">
           ← All libraries
         </Link>
-        <p className="mt-4 text-muted">Library information is unavailable right now.</p>
+        <Unavailable />
       </>
     );
   }
@@ -70,31 +72,66 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
 
   return (
     <>
-      <Link href={`/${filters.search}`} className="text-sm text-muted hover:text-accent">
+      <Link href={`/${filters.search}`} className="inline-block py-1 text-sm font-semibold text-accent hover:underline">
         ← All libraries
       </Link>
-      <h1 className="mt-2 text-3xl font-semibold">{library.name}</h1>
-      <p className="mt-1 text-sm text-muted">{library.address}</p>
-      <p className="mt-2 text-muted">{library.hours}</p>
-      {/* A library whose rooms couldn't be loaded says so in place of its room count, below. */}
-      <Updated fetchedAt={fetchedAt} renderedAt={instant.getTime()} stale={stale} />
-      <div className="mt-6">
+      <div className="mt-2 mb-5 flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{library.name}</h1>
+          <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted sm:text-base">
+            <p className="flex items-center gap-1.5">
+              <Icon name="pin" />
+              {library.address}
+            </p>
+            <p className="flex items-center gap-1.5">
+              <Icon name="time" />
+              {library.hours}
+            </p>
+          </div>
+        </div>
+        <Updated fetchedAt={fetchedAt} renderedAt={instant.getTime()} stale={stale} />
+      </div>
+      <div className="rounded-2xl bg-tint px-4 py-4 sm:px-6">
         <FilterBar {...filters} dates={dates} />
+        <div className="mt-3 border-t border-foreground/10 pt-3">
+          <SortFilterBar {...sortFilter} when={when} />
+        </div>
       </div>
-      <div className="mt-4">
-        <SortFilterBar {...sortFilter} when={when} />
-      </div>
-      <div className="mt-8 mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p role="status" className="font-semibold">
-          {!library.roomsLoaded
-            ? "Rooms couldn't be loaded"
-            : sortFilter.filtered
-              ? `${shown.length} of ${roomCount(rooms.length)}`
-              : roomCount(shown.length)}
-        </p>
+      <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <p role="status" className="font-semibold">
+            {!library.roomsLoaded
+              ? "Rooms couldn't be loaded"
+              : sortFilter.filtered
+                ? `${shown.length} of ${roomCount(rooms.length)}`
+                : roomCount(shown.length)}
+          </p>
+          {sortFilter.filtered && shown.length > 0 && (
+            <Link
+              href={`/library/${slug}${sortFilter.clearSearch}`}
+              className="text-sm font-semibold text-accent hover:underline"
+            >
+              Clear filters
+            </Link>
+          )}
+        </div>
         {rooms.some((room) => !room.access) && <TodayStripKey />}
       </div>
-      {shown.length || !sortFilter.filtered ? (
+      {!library.roomsLoaded ? (
+        <div className="paper p-6 text-center">
+          <p>Availability will refresh automatically.</p>
+          <a href="" className="action mt-3">
+            Try again
+          </a>
+        </div>
+      ) : !rooms.length ? (
+        <div className="paper px-4 py-10 text-center">
+          <p className="font-semibold">No rooms listed for this group size</p>
+          <Link href={`/${filters.search}`} className="action mt-3">
+            Try another library
+          </Link>
+        </div>
+      ) : shown.length ? (
         <RoomGrid rooms={shown} date={filters.date} when={when} />
       ) : (
         <div className="rounded-lg border border-dashed border-border px-4 py-10 text-center">
@@ -108,7 +145,7 @@ async function Library({ params, searchParams }: PageProps<"/library/[slug]">) {
         </div>
       )}
       {/* Any room the service returned, even one the toolbar hides: a refresh can make it stop matching (#34). */}
-      <RoomPanel rooms={rooms} date={filters.date} when={when} />
+      <RoomPanel search={filters.search} rooms={rooms} date={filters.date} when={when} />
     </>
   );
 }

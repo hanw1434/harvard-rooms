@@ -1,16 +1,16 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState, type ChangeEvent } from "react";
+import { useState, useTransition, type ChangeEvent } from "react";
 
-export const FIELD =
-  "rounded-md border border-border bg-background px-2 py-1.5 text-base text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent";
-export const LABEL = "flex min-w-0 flex-col gap-1 text-sm text-muted";
+export const FIELD = "field";
+export const LABEL = "field-label";
 
 type Field = HTMLInputElement | HTMLSelectElement;
 
 /** A field's value in the query: a checkbox's value when checked, else "". */
-const valueOf = (field: Field) => (field instanceof HTMLInputElement && field.type === "checkbox" && !field.checked ? "" : field.value);
+const valueOf = (field: Field) =>
+  field instanceof HTMLInputElement && field.type === "checkbox" && !field.checked ? "" : field.value;
 
 /**
  * Fields kept in the page's query under `keys`, in a QueryForm: each change applies at once by replacing the URL,
@@ -19,6 +19,7 @@ const valueOf = (field: Field) => (field instanceof HTMLInputElement && field.ty
  */
 export function useQueryForm<K extends string>(keys: readonly K[], page: Record<K, string>) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -44,7 +45,7 @@ export function useQueryForm<K extends string>(keys: readonly K[], page: Record<
     if (value) params.set(key, value);
     else params.delete(key);
     const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    startTransition(() => router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false }));
   }
 
   function change(event: ChangeEvent<Field>) {
@@ -53,18 +54,30 @@ export function useQueryForm<K extends string>(keys: readonly K[], page: Record<
     else setValues((values) => ({ ...values, [input.name]: valueOf(input) })); // e.g. a year still being typed
   }
 
-  return { values, set, field: (key: K) => ({ name: key, "data-page": page[key], onChange: change }) };
+  return { values, set, pending, field: (key: K) => ({ name: key, "data-page": page[key], onChange: change }) };
 }
 
 /**
  * A plain GET form for fields kept in the page's query under `keys`, so it works without JavaScript: it carries the
  * URL's other parameters, and an Apply button shows when JavaScript is off.
  */
-export function QueryForm({ label, keys, children }: { label: string; keys: readonly string[]; children: React.ReactNode }) {
+export function QueryForm({
+  label,
+  keys,
+  pending,
+  className,
+  children,
+}: {
+  label: string;
+  pending: boolean;
+  className: string;
+  keys: readonly string[];
+  children: React.ReactNode;
+}) {
   const others = [...useSearchParams()].filter(([key]) => !keys.includes(key));
 
   return (
-    <form method="get" aria-label={label} className="flex flex-wrap items-end gap-x-4 gap-y-3">
+    <form method="get" aria-label={label} aria-busy={pending} className={className}>
       {others.map(([key, value], i) => (
         <input key={i} type="hidden" name={key} value={value} />
       ))}

@@ -2,10 +2,9 @@
 
 import { useState, type MouseEvent } from "react";
 import { AFFILIATION, agentInstructions } from "@/lib/agent";
+import { Icon } from "./icon";
 import { FIELD, LABEL } from "./query-form";
 
-const BUTTON =
-  "rounded-md border border-border px-3 py-2 font-semibold hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 const FILE = "study-rooms-agent.md";
 
 /**
@@ -38,13 +37,15 @@ export function AgentForm({ libraries }: { libraries: string[] }) {
     );
   }
 
-  function copy(event: MouseEvent<HTMLButtonElement>) {
+  async function copy(event: MouseEvent<HTMLButtonElement>) {
     const text = instructions(event);
     if (!text) return;
-    navigator.clipboard.writeText(text).then(
-      () => setStatus("Copied. Paste them into your chatbot."),
-      () => setStatus("Couldn't copy them here; download them instead."),
-    );
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copied. Paste them into your chatbot.");
+    } catch {
+      setStatus("Clipboard unavailable. Use Download to save the instructions.");
+    }
   }
 
   function download(event: MouseEvent<HTMLButtonElement>) {
@@ -66,7 +67,7 @@ export function AgentForm({ libraries }: { libraries: string[] }) {
   }
 
   return (
-    <form noValidate onSubmit={(event) => event.preventDefault()} className="space-y-6">
+    <form noValidate onChange={() => setStatus("")} onSubmit={(event) => event.preventDefault()} className="space-y-6">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className={LABEL}>
           <span>First name</span>
@@ -85,8 +86,8 @@ export function AgentForm({ libraries }: { libraries: string[] }) {
       <fieldset className="grid gap-3 sm:grid-cols-2">
         <legend className="font-semibold">Status and school</legend>
         <p className="-mt-1 text-sm text-muted sm:col-span-2">
-          Cabot Science Library&apos;s booking form asks for these, and they tell the agent which rooms only one
-          school&apos;s students may book. Leave them out and it asks when it needs them.
+          Cabot Science Library&apos;s booking form asks for these, and they tell the agent which rooms only one school&apos;s
+          students may book. Leave them out and it asks when it needs them.
         </p>
         <label className={LABEL}>
           <span>Status</span>
@@ -123,23 +124,24 @@ export function AgentForm({ libraries }: { libraries: string[] }) {
         <p className="mt-1 text-sm text-muted">Where the agent looks first when you don&apos;t name a library.</p>
         <div className="mt-2 grid gap-x-4 sm:grid-cols-2">
           {libraries.map((name) => (
-            <label key={name} className="flex items-center gap-2 py-1.5">
-              <input type="checkbox" name="library" value={name} />
+            <label key={name} className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg py-1.5 hover:text-accent">
+              <input className="size-4 shrink-0" type="checkbox" name="library" value={name} />
               {name}
             </label>
           ))}
         </div>
       </fieldset>
 
+      <p className="mb-3 text-sm text-muted">Open in Claude sends these details to Claude in the new tab’s URL.</p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" onClick={copy} className={BUTTON}>
+        <button type="button" onClick={copy} className="action primary">
           Copy instructions
         </button>
-        <button type="button" onClick={download} className={BUTTON}>
+        <button type="button" onClick={download} className="action">
           Download
         </button>
-        <button type="button" onClick={openInClaude} className={BUTTON}>
-          Open in Claude
+        <button type="button" onClick={openInClaude} className="action">
+          Open in Claude <Icon name="external" />
           <span className="sr-only"> (new tab)</span>
         </button>
       </div>

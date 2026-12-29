@@ -4,7 +4,8 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import "./library-map.css";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Icon } from "./icon";
 import type { LibrarySummary } from "@/lib/availability";
 
 /**
@@ -14,35 +15,42 @@ import type { LibrarySummary } from "@/lib/availability";
 export default function LibraryMap({
   libraries,
   active,
+  onHighlight,
   search,
 }: {
-  libraries: LibrarySummary[];
+  libraries: (LibrarySummary & { number: number })[];
+  onHighlight: (slug: string | null) => void;
   active: string | null;
   search: string;
 }) {
   const container = useRef<HTMLDivElement>(null);
-  const view = useRef<{ map: L.Map; fit: () => void }>(null);
+  const view = useRef<{ map: L.Map; fit: (force?: boolean) => void }>(null);
   const pins = useRef(new Map<string, L.Marker>());
   const latestSearch = useRef(search);
+  const [tileError, setTileError] = useState(false);
   const router = useRouter();
 
   // Made once per mount, so new filters or free counts never reset the user's view.
   useEffect(() => {
-    const map = L.map(container.current!, { keyboard: false });
+    const map = L.map(container.current!, { keyboard: false, scrollWheelZoom: false, zoomSnap: 0.25, zoomAnimation: false });
     const markers = pins.current;
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 19,
       className: "map-tiles",
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    }).addTo(map);
+    })
+      .on("tileerror", () => setTileError(true))
+      .on("tileload", () => setTileError(false))
+      .addTo(map);
     let fitting = false;
     let userMoved = false;
     /** Fits the view to the pins until the user pans or zooms. */
-    const fit = () => {
+    const fit = (force = false) => {
+      if (force) userMoved = false;
       if (userMoved || !markers.size) return;
       fitting = true;
       const bounds = L.latLngBounds([...markers.values()].map((marker) => marker.getLatLng()));
-      map.fitBounds(bounds, { padding: [24, 24], animate: false }); // not animated, so its zoomstart fires while `fitting`
+      map.fitBounds(bounds, { padding: [42, 46], maxZoom: 16, animate: false }); // not animated, so its zoomstart fires while `fitting`
       fitting = false;
     };
     map.on("dragstart zoomstart", () => {
@@ -75,21 +83,28 @@ export default function LibraryMap({
       markers.delete(slug);
       changed = true;
     }
-    for (const { slug, name, lat, lng } of libraries) {
+    for (const { slug, name, lat, lng, number } of libraries) {
       const marker = markers.get(slug);
       if (marker) {
+        const pin = marker.getElement()?.querySelector("span");
+        if (pin) pin.textContent = String(number);
         marker.setLatLng([lat, lng]);
         continue;
       }
-      const icon = L.divIcon({ className: "map-pin", html: "<span></span>", iconSize: [16, 16] });
+      const icon = L.divIcon({ className: "map-pin", html: `<span>${number}</span>`, iconSize: [30, 30] });
+      const label = document.createElement("span");
+      label.textContent = name;
       const added = L.marker([lat, lng], { icon, title: name, keyboard: false })
+        .bindTooltip(label, { direction: "top", offset: [0, -16] })
+        .on("mouseover", () => onHighlight(slug))
+        .on("mouseout", () => onHighlight(null))
         .on("click", () => router.push(`/library/${slug}${latestSearch.current}`))
         .addTo(map);
       markers.set(slug, added);
       changed = true;
     }
     if (changed) fit();
-  }, [libraries, router]);
+  }, [libraries, router, onHighlight]);
 
   useEffect(() => {
     latestSearch.current = search;
@@ -102,5 +117,23 @@ export default function LibraryMap({
     }
   }, [active, libraries]); // libraries too: new pins may have been added
 
-  return <div ref={container} className="size-full" />;
+  return (
+    <div className="relative isolate size-full">
+      <div ref={container} className="size-full" />
+      <button
+        type="button"
+        aria-label="Fit all libraries on the map"
+        title="Fit all libraries"
+        className="action absolute top-3 right-3 z-[1000] shadow-sm"
+        onClick={() => view.current?.fit(true)}
+      >
+        <Icon name="center" className="size-5" />
+      </button>
+      {tileError && (
+        <p className="pointer-events-none absolute inset-x-0 bottom-5 z-[1000] mx-auto w-fit rounded-md bg-surface px-2 py-1 text-center text-xs text-muted">
+          Map tiles unavailable. Numbers match the list.
+        </p>
+      )}
+    </div>
+  );
 }

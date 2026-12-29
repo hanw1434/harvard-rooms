@@ -26,6 +26,11 @@ for (const { name, width, height, perRow, mapBesideList, panelFullScreen } of si
     test(`home has the map ${mapBesideList ? "right of" : "above"} the list`, async ({ page }) => {
       await page.goto("/");
       const mapRegion = page.getByRole("region", { name: "Map of libraries" });
+      if (!mapBesideList) {
+        await expect(page.getByRole("list", { name: "Libraries" }).getByRole("link").first()).toBeInViewport();
+        await expect(mapRegion).toBeHidden();
+        await page.getByRole("button", { name: "Map", exact: true }).click();
+      }
       await expect(mapRegion.getByTitle(/Library$/)).toHaveCount(9);
 
       const map = await box(mapRegion);
@@ -48,7 +53,9 @@ for (const { name, width, height, perRow, mapBesideList, panelFullScreen } of si
       await fitsWidthScreenshot(page, `library ${name}`);
     });
 
-    test(`the room panel is ${panelFullScreen ? "full-screen" : "a full-height side panel on the right"}`, async ({ page }) => {
+    test(`the room panel is ${panelFullScreen ? "full-screen" : "a full-height side panel on the right"}`, async ({
+      page,
+    }) => {
       await page.goto("/library/lamont?room=lamont-2");
       const panel = page.getByRole("dialog");
       await expect(panel).toBeVisible();

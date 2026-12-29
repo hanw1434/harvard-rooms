@@ -1,3 +1,4 @@
+import { Loading, Unavailable } from "@/components/loading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AutoRefresh } from "@/components/auto-refresh";
@@ -11,7 +12,7 @@ export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <>
       <AutoRefresh />
-      <Suspense fallback={<p className="text-muted">Loading libraries…</p>}>
+      <Suspense fallback={<Loading what="libraries" />}>
         <Libraries searchParams={searchParams} />
       </Suspense>
     </>
@@ -31,7 +32,10 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   });
   return (
     <>
-      <div className="mb-8">
+      <div className="finder mb-5 rounded-2xl px-4 py-4 sm:mb-7 sm:px-8 sm:py-6">
+        <h1 className="mb-3 text-[1.7rem] leading-tight font-semibold tracking-tight sm:mb-5 sm:text-4xl">
+          Find a study room
+        </h1>
         <FilterBar {...filters} dates={dates} />
       </div>
       {list ? (
@@ -51,7 +55,7 @@ async function Libraries({ searchParams }: Pick<PageProps<"/">, "searchParams">)
           }
         />
       ) : (
-        <p className="text-muted">Library information is unavailable right now.</p>
+        <Unavailable />
       )}
     </>
   );

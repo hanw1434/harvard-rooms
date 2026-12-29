@@ -3,21 +3,27 @@
 /* `dark:` follows the resolved theme on <html>, not the media query, so the toggle can override it. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Colour tokens: the light set is the default, the dark set overrides it. Contrast on background is WCAG AA or better. */
 @theme {
-  --color-background: #faf7f2;
-  --color-foreground: #1f1a17; /* 16.1:1 */
-  --color-muted: #5f574f; /* 6.6:1 */
-  --color-accent: #a51c30; /* 7.0:1 */
-  --color-border: #e4dcd1;
+  --color-background: #f8f7f4;
+  --color-surface: #fff;
+  --color-foreground: #232426;
+  --color-muted: #5f6067;
+  --color-accent: #9e2037;
+  --color-border: #e3e0db;
+  --color-free: #12664f;
+  --color-tint: #f3eee7;
+  --shadow-paper: 0 2px 5px #34291606, 0 1px 2px #34291606;
 }
 
 [data-theme="dark"] {
-  --color-background: #1a1614;
-  --color-foreground: #f2ede6; /* 15.4:1 */
-  --color-muted: #ada399; /* 7.3:1 */
-  --color-accent: #e5677a; /* 5.6:1 */
-  --color-border: #3a332e;
+  --color-background: #18191c;
+  --color-surface: #222429;
+  --color-foreground: #f8f5f1;
+  --color-muted: #b9bac1;
+  --color-accent: #ff91a1;
+  --color-border: #3e4047;
+  --color-free: #77d7b0;
+  --color-tint: #30292b;
   color-scheme: dark;
 }
 
@@ -31,5 +37,160 @@
   h2,
   h3 {
     @apply font-serif;
+  }
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+  :where(button, select, input[type="checkbox"]):enabled {
+    cursor: pointer;
+  }
+  :where(input, select) {
+    min-width: 0;
+  }
+  :where(h1, h2, h3, p, li) {
+    overflow-wrap: anywhere;
+  }
+  :where(input[type="checkbox"]) {
+    accent-color: var(--color-accent);
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :where(a, button, select, input) {
+      transition:
+        color 0.15s,
+        border-color 0.15s,
+        background-color 0.15s,
+        box-shadow 0.15s;
+    }
+  }
+}
+
+@layer components {
+  .shell {
+    @apply mx-auto w-full max-w-[1240px] px-4 sm:px-7 lg:px-10;
+  }
+  .paper {
+    @apply rounded-2xl border border-border bg-surface shadow-paper;
+  }
+  .field {
+    @apply h-11 font-normal min-w-0 rounded-lg border border-border bg-surface px-3 text-base text-foreground hover:border-muted/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent;
+  }
+  .field-label {
+    @apply flex min-w-0 flex-col gap-1.5 text-sm font-semibold;
+  }
+  .action {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-border bg-surface px-3 font-semibold hover:border-accent hover:text-accent;
+  }
+  .primary {
+    @apply border-accent bg-accent text-surface hover:text-surface hover:opacity-90;
+  }
+}
+
+.finder {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--color-tint);
+}
+.finder::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: min(47%, 35rem);
+  background: url(/reading-room.svg) right bottom / contain no-repeat;
+  mask-image: linear-gradient(to right, transparent, black 16%);
+  opacity: 0.78;
+  z-index: -1;
+}
+[data-theme="dark"] .finder::before {
+  filter: invert(1) hue-rotate(175deg);
+  mix-blend-mode: screen;
+}
+@media (width < 64rem) {
+  .finder::before {
+    width: 35%;
+  }
+}
+@media (width < 56rem) {
+  .finder::before {
+    width: 13rem;
+    background-position: right top;
+    opacity: 0.5;
+  }
+}
+@media (width < 40rem) {
+  .finder::before {
+    display: none;
+  }
+}
+
+.search-fields {
+  display: grid;
+  gap: 0.65rem 1rem;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  max-width: 35rem;
+}
+@media (width >= 40rem) {
+  .search-fields {
+    grid-template-columns: minmax(15rem, 1.8fr) minmax(8.5rem, 1fr) minmax(7rem, 0.9fr);
+  }
+}
+.search-fields:has(input[type="time"]:invalid) .time-error,
+.search-fields:has(input[type="date"]:invalid) .date-error {
+  display: block;
+}
+.search-fields input:invalid {
+  border-color: var(--color-accent);
+}
+
+@media (scripting: none) {
+  #room-filters {
+    display: grid;
+  }
+  [aria-controls="room-filters"],
+  [aria-controls="campus-map"],
+  #campus-map,
+  label:has(input[type="checkbox"]:not([name])) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open]::backdrop {
+    animation: dim 0.15s ease-out;
+  }
+  @keyframes dim {
+    from {
+      background-color: transparent;
+    }
+  }
+}
+
+@media (width >= 48rem) {
+  .search-fields:not(.finder .search-fields) {
+    max-width: 48rem;
+  }
+}
+@media (width < 23rem) {
+  .field {
+    padding-inline: 0.45rem;
+  }
+  select.field[name="size"] {
+    padding-left: 2.5rem;
+  }
+}
+
+@media (48rem <= width < 64rem) {
+  form[aria-label="Sort and filter rooms"] {
+    gap: 0.5rem;
+  }
+  #room-filters .field-label {
+    flex: 1 1 6rem;
   }
 }

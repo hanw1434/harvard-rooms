@@ -2,7 +2,7 @@ import type { Slot } from "@/lib/availability";
 import { formatTime, slotRuns, toMinutes, toTime } from "@/lib/time";
 
 // Booked time is hatched as well as grey, so it doesn't rely on colour alone.
-const FREE = "bg-accent";
+const FREE = "bg-free";
 const BOOKED = "bg-[repeating-linear-gradient(135deg,var(--color-muted)_0_1.5px,transparent_1.5px_5px)]";
 
 /** "9–11 AM", or "11 AM–1 PM" and "10 PM–midnight" when the ends differ. */
@@ -55,7 +55,11 @@ export function TodayStrip({ slots }: { slots: Slot[] }) {
   // shortcut: runs sit end to end, so a gap in a source's slots would be squeezed out; place runs by time if a source has gaps.
   return (
     <div>
-      <div role="img" aria-label={freeTimeLabel(slots)} className="relative flex h-3 overflow-hidden rounded-sm border border-border">
+      <div
+        role="img"
+        aria-label={freeTimeLabel(slots)}
+        className="relative flex h-3 overflow-hidden rounded-sm border border-border"
+      >
         {runs.map((run) => (
           <span
             key={run.start}
@@ -64,7 +68,11 @@ export function TodayStrip({ slots }: { slots: Slot[] }) {
           />
         ))}
         {marks.map((mark) => (
-          <span key={mark.time} style={{ left: `${mark.at * 100}%` }} className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground" />
+          <span
+            key={mark.time}
+            style={{ left: `${mark.at * 100}%` }}
+            className="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-foreground"
+          />
         ))}
       </div>
       <p aria-hidden="true" className="relative mt-1 flex justify-between text-xs text-muted">

@@ -139,6 +139,10 @@ test("the toolbar has visible labels, keeps focus while it applies, and fits a 3
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/library/lamont");
 
+  const more = toolbar(page).getByRole("button", { name: "Filters" });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
   for (const label of ["Sort by", FREE_NOW, "Free for at least", "Type", "Floor"]) {
     await expect(toolbar(page).getByText(label, { exact: true })).toBeVisible();
   }

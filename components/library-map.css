@@ -8,7 +8,7 @@
 
 /* Muted tiles: low saturation in light mode, turned dark in dark mode. Only the tiles, never the pins. */
 .map-tiles {
-  filter: grayscale(0.85) contrast(0.95) brightness(1.03);
+  filter: saturate(0.58) contrast(0.93) brightness(1.04);
 }
 [data-theme="dark"] .map-tiles {
   filter: grayscale(1) invert(1) brightness(0.8) contrast(0.9);
@@ -31,17 +31,39 @@
 }
 
 .map-pin span {
-  display: block;
+  display: grid;
+  place-items: center;
   width: 100%;
   height: 100%;
-  border: 2px solid var(--color-background);
-  border-radius: 9999px;
+  border: 2px solid var(--color-surface);
+  border-radius: 50%;
+  color: var(--color-surface);
+  font-size: 15px;
+  font-weight: 700;
   background: var(--color-accent);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.4);
-  transition: transform 150ms;
+  box-shadow: 0 2px 5px #21141145;
 }
-/* The pin for the hovered or focused list row: larger, with an accent halo. */
+@media (prefers-reduced-motion: no-preference) {
+  .map-pin span {
+    transition: transform 150ms;
+  }
+}
 .map-pin.is-active span {
-  transform: scale(1.6);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent);
+  transform: scale(1.25);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+
+.leaflet-tooltip {
+  max-width: 12rem;
+  white-space: normal;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-foreground);
+}
+.leaflet-tooltip-top::before {
+  border-top-color: var(--color-surface);
 }

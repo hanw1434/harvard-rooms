@@ -61,11 +61,14 @@ export function Updated({
   return (
     <>
       {fetchedAt && (
-        <p className="mt-1 text-sm text-muted">
-          <time dateTime={fetchedAt}>{updatedLabel(age)}</time>
+        <p className="text-sm text-muted">
+          <time className="inline-flex items-center gap-2" dateTime={fetchedAt}>
+            <span className={`size-2 rounded-full ${notice ? "bg-muted" : "bg-free"}`} />
+            {updatedLabel(age)}
+          </time>
         </p>
       )}
-      {notice && <p className="mt-1 text-sm text-muted">{notice}</p>}
+      {notice && <p className="mt-1 text-sm font-semibold text-accent">{notice}</p>}
     </>
   );
 }

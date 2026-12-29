@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { Loading, Unavailable } from "@/components/loading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { AgentForm } from "@/components/agent-form";
@@ -7,54 +9,59 @@ import { nextSlot } from "@/lib/time";
 
 export const metadata: Metadata = { title: "Set up a booking agent" };
 
-const H2 = "mt-10 text-xl font-semibold";
-
 export default function AgentPage() {
   return (
-    <div className="max-w-2xl">
-      <h1 className="text-3xl font-semibold">Set up a booking agent</h1>
-      <p className="mt-2 text-muted">
-        Give an AI chatbot your details once. Then ask it for a room in plain words, typed or spoken, such as &ldquo;Is
-        there a room for 3 at Lamont tomorrow from 2 to 4?&rdquo; It checks what&apos;s free here and books on LibCal
-        for you once you say yes.
+    <>
+      <Link href="/" className="inline-block py-1 text-sm font-semibold text-accent hover:underline">
+        ← All libraries
+      </Link>
+      <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">Set up a booking agent</h1>
+      <p className="mt-2 mb-6 max-w-2xl text-muted">
+        Create instructions for a chatbot to check availability and book on LibCal after you confirm.
       </p>
-
-      <h2 className={H2}>1. Your details</h2>
-      <p className="mt-1 mb-4 text-sm text-muted">
-        Study Rooms doesn&apos;t save or send what you type here: it only goes into the instructions you copy. They hold
-        your name and email, so give them only to a chatbot you trust.
-      </p>
-      <Suspense fallback={<p className="text-muted">Loading libraries…</p>}>
-        <Form />
-      </Suspense>
-
-      <h2 className={H2}>2. Give the instructions to your chatbot</h2>
-      <dl className="mt-4 space-y-4">
-        <div>
-          <dt className="font-semibold">Claude</dt>
-          <dd className="mt-1 text-muted">
-            Create a project on claude.ai, paste the instructions into its project instructions, and chat in it by text
-            or voice. To have Claude book for you, use Claude in Chrome, which can use your browser: paste them into its
-            chat, or save them as a shortcut by typing &ldquo;/&rdquo;. Open in Claude starts a chat with them now.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-semibold">ChatGPT</dt>
-          <dd className="mt-1 text-muted">
-            Create a project or a custom GPT and paste the instructions into its instructions. To have ChatGPT book for
-            you, turn on agent mode (type /agent), which can use a browser.
-          </dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Any other chatbot</dt>
-          <dd className="mt-1 text-muted">
-            Paste them into its custom instructions or system prompt, or send them as your first message. It needs to
-            read web pages to check rooms, and to use a browser to book; without one, it gives you the room&apos;s LibCal
-            link and the times to pick.
-          </dd>
-        </div>
-      </dl>
-    </div>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="paper p-5 sm:p-7">
+          <h2 className="text-2xl font-semibold">1. Your details</h2>
+          <p className="mt-2 mb-5 text-sm text-muted">
+            Your details stay in this form until you export them. The instructions include your name and email. Share them
+            only with a chatbot you trust.
+          </p>
+          <Suspense fallback={<Loading what="libraries" />}>
+            <Form />
+          </Suspense>
+        </section>
+        <section className="rounded-2xl bg-tint p-5 sm:p-7">
+          <h2 className="text-2xl font-semibold">2. Set up your chatbot</h2>
+          <p className="mt-2 text-muted">Copy the instructions or download them as a file.</p>
+          <dl className="mt-5 space-y-5">
+            <div>
+              <dt className="font-semibold">Claude</dt>
+              <dd className="mt-1 text-muted">
+                Paste the instructions into a project or use Open in Claude to start a new chat. For booking, paste them into
+                Claude in Chrome.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold">ChatGPT</dt>
+              <dd className="mt-1 text-muted">
+                Paste the instructions into a project or custom GPT. Use agent mode for booking.
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold">Other chatbots</dt>
+              <dd className="mt-1 text-muted">
+                Send the instructions as your first message. A chatbot with web access can check rooms. Without browser
+                control, it can give you a link and the times to select yourself.
+              </dd>
+            </div>
+          </dl>
+          <h2 className="mt-6 border-t border-foreground/15 pt-5 text-xl font-semibold">3. Ask for a room</h2>
+          <blockquote className="mt-2 font-serif text-lg text-accent">
+            “Is there a room for three at Lamont tomorrow from 2 to 4 PM?”
+          </blockquote>
+        </section>
+      </div>
+    </>
   );
 }
 
@@ -65,6 +72,6 @@ async function Form() {
     console.error(error);
     return null;
   });
-  if (!list) return <p className="text-muted">Library information is unavailable right now.</p>;
+  if (!list) return <Unavailable />;
   return <AgentForm libraries={list.libraries.map((library) => library.name)} />;
 }

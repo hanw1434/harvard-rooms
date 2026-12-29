@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Source_Sans_3, Source_Serif_4 } from "next/font/google";
 import Link from "next/link";
+import { Icon } from "@/components/icon";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { siteConfig } from "@/lib/site-config";
 import { themeScript } from "@/lib/theme";
@@ -22,28 +23,34 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="flex min-h-dvh flex-col bg-background font-sans text-foreground antialiased">
-        <header className="border-b border-border">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-5 sm:px-8">
-            <Link href="/" className="min-w-0 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
-              <span className="block font-serif text-2xl font-semibold text-accent">{siteConfig.name}</span>
-              <span className="block text-sm text-muted">{siteConfig.subtitle}</span>
+        <header className="border-b border-border bg-surface">
+          <div className="shell flex items-center justify-between gap-2 py-3 sm:py-4">
+            <Link href="/" className="flex items-center gap-2.5 rounded-lg">
+              <span className="hidden size-9 shrink-0 min-[345px]:grid place-items-center rounded-xl bg-accent text-surface sm:size-11">
+                <Icon name="library" className="size-6 sm:size-7" />
+              </span>
+              <span>
+                <span className="block font-serif text-lg leading-tight whitespace-nowrap font-semibold tracking-tight sm:text-2xl">
+                  {siteConfig.name}
+                </span>
+                <span className="hidden text-sm text-muted sm:block">{siteConfig.subtitle}</span>
+              </span>
             </Link>
-            <div className="flex shrink-0 items-center gap-1">
+            <div className="flex items-center gap-1 sm:gap-4">
               <Link
                 href="/agent"
-                className="rounded-sm px-2 py-1 text-right text-sm leading-tight text-muted hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                className="flex min-h-11 items-center gap-2 rounded-lg px-1 text-sm font-semibold hover:text-accent sm:px-3 sm:text-base"
               >
-                {/* Two lines on phones, so the site's name keeps one. */}
-                Booking <br className="sm:hidden" />
-                agent
+                <Icon name="spark" className="hidden size-5 text-accent min-[360px]:block" />
+                Booking agent
               </Link>
               <ThemeToggle />
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-10 sm:px-8">{children}</main>
+        <main className="shell flex-1 py-5 sm:py-8">{children}</main>
         <footer className="border-t border-border">
-          <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-4 gap-y-2 px-4 py-6 text-sm text-muted sm:px-8">
+          <div className="shell flex flex-wrap justify-between gap-x-4 gap-y-2 py-6 text-sm text-muted">
             <p>Not affiliated with Harvard</p>
             <p>
               Made by{" "}

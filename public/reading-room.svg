@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 220" fill="none" stroke="#913548" stroke-linejoin="round">
+  <title>A library on the Yard</title>
+  <defs>
+    <pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse">
+      <path d="M-1 1 1-1M0 4 4 0M3 5 5 3" opacity=".45" stroke-width=".6"/>
+    </pattern>
+    <pattern id="brick" width="16" height="7" patternUnits="userSpaceOnUse" opacity=".35">
+      <path d="M0 0h16M0 3.5h16M5 0v3.5m8 0V7" stroke-width=".45"/>
+    </pattern>
+    <g id="window">
+      <path d="M0 0h17v31H0z" fill="url(#hatch)"/>
+      <path d="M2 29V2h13v27zM8.5 2v27M2 10h13M2 20h13M-2 32h21M-2-2h21"/>
+      <path d="M0 44h17v20H0z" fill="url(#hatch)"/>
+      <path d="M2 63V46h13v17M8.5 46v17M2 54h13M-2 65h21"/>
+    </g>
+    <g id="wing">
+      <path d="M-2 0h165v124H-2z" fill="#eeded1"/>
+      <path d="M-2 0h165v124H-2z" fill="url(#brick)"/>
+      <path d="M0 0v-12h154v12M-7 0h166v4H-7zM-2 8h159M0 13h157M-4 89h162M-4 94h162M0 116h150" fill="#f7ede3"/>
+      <path d="M0 5h156v4H0z" fill="url(#hatch)"/>
+      <use href="#window" x="11" y="20"/><use href="#window" x="44" y="20"/>
+      <use href="#window" x="77" y="20"/><use href="#window" x="110" y="20"/>
+      <path d="M10 112V99h19v13zM43 112V99h19v13zM76 112V99h19v13zM109 112V99h19v13z" fill="url(#hatch)"/>
+    </g>
+    <g id="column">
+      <path d="M0 0h16l-2 5H2zM3 5h10l1 72H2zM2 77h12v3H2zM0 80h16v3H0z" fill="#fff7ec"/>
+      <path d="M1 1h14M4 8l-1 66M6 8l-.5 66M9 8v66M11 8l1 66M2 76h12" stroke-width=".65"/>
+    </g>
+    <g id="pair">
+      <use href="#column"/><use href="#column" x="26"/>
+    </g>
+    <path id="leaves" d="M-36 2q-9-1-6-8-6-5 1-9-2-6 4-6-1-10 9-9 2-11 10-8 1-7 9-6 0-8 9-6 5-4 11 2 7-5 10 5 8 0 7 9 9-1 10 7 10 0 8 9 9 4 3 10 7 7-4 10-3 11-13 7-5 8-13 4-5 6-13 2-4 7-15 2-7 5-10-1-10 4-12-6-6 3-5-7Z"/>
+    <g id="elm">
+      <use href="#leaves" fill="#eddace"/>
+      <use href="#leaves" fill="url(#hatch)"/>
+      <use href="#leaves" y="-24" x="19" transform="scale(.78)" fill="#f3e4d8"/>
+      <path d="M-4 71Q1 51-6 25L-14 5-35-9l20 11-7-21L-8 9-1 21-3-28 3 9 12-7 15-28 14-9 34-25 9 5 3 25Q0 54 7 71Z" fill="#e2c6b8"/>
+      <path d="M-35-19q1-6 9-4m36-12 10-8m-26 24-7-9m32 31q6-6 10-4M0 60l-1-25M-17-38q5-9 10-4"/>
+    </g>
+    <g id="steps">
+      <path d="M-5 4h240M-8 8h246M-11 12h252M-14 16h258M-17 20h264M-20 24h270"/>
+    </g>
+  </defs>
+  <g opacity=".6" stroke-width=".8">
+    <path d="M72 56h79m-68-4h22m304-27h102m-62-6h74M115 164H12m11 6h66M552 82h45"/>
+    <path d="M120 27q7-1 10 4 4-5 9-4m3 12q5-1 8 3 2-4 6-4m242-22q6-1 9 3 3-5 8-4"/>
+  </g>
+  <g stroke-width="1">
+    <use href="#wing" x="45" y="75"/>
+    <use href="#wing" transform="translate(562 75) scale(-1 1)"/>
+    <path d="M190 65h228v109H190Z" fill="#d7aa9e"/>
+    <path d="M190 65h228v109H190Z" fill="url(#hatch)"/>
+    <path d="M209 167v-45h35v45m19 0v-45h32v45m19 0v-45h32v45m19 0v-45h32v45" fill="#a96261"/>
+    <path d="M183 57 304 15 425 57v6H183ZM188 63h232v20H188Z" fill="#fff5e9"/>
+    <path d="M195 57 304 20 413 57ZM213 54l91-30 91 30Z" fill="url(#hatch)"/>
+    <path d="M187 66h234m-234 13h234M197 59h214M195 71h216M200 76h207" stroke-width=".7"/>
+    <use href="#pair" x="192" y="83"/><use href="#pair" x="244" y="83"/>
+    <use href="#pair" x="296" y="83"/><use href="#pair" x="348" y="83"/>
+    <use href="#column" x="400" y="83"/>
+    <path d="M186 166h236v6H186zM190 172h228l36 48H154Z" fill="#f9eee2"/>
+    <use href="#steps" x="189" y="172"/><use href="#steps" x="189" y="196" transform="translate(-21 0) scale(1.07 1)"/>
+    <path d="m199 173-28 47m237-47 28 47m-132-47v47M131 199h35m283 0h151M12 201h148m301 6h109"/>
+    <use href="#elm" transform="translate(77 112) scale(1.23)"/>
+    <use href="#elm" transform="translate(136 145) scale(.77)"/>
+    <use href="#elm" transform="translate(484 138) scale(-.86 .86)"/>
+    <use href="#elm" transform="translate(560 99) scale(1.46)"/>
+    <path d="M17 214h91m-27-9h66m-18 7h28m309 1h26m14-3h79"/>
+  </g>
+</svg>
